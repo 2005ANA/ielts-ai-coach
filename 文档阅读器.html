@@ -1,0 +1,406 @@
+<!DOCTYPE html><html lang="zh-CN"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1.0"><title>雅思学习网站 · 阶段二文档阅读器</title><style>:root{--bg:#f6f8fc;--surface:#fff;--ink:#0f172a;--soft:#475569;--muted:#94a3b8;--brand:#2563eb;--brandsoft:#eff4ff;--line:#e5e7eb;--accent:#10b981}*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Noto Sans SC",Inter,system-ui,sans-serif;line-height:1.6;font-size:15px}.wrap{max-width:1200px;margin:0 auto;padding:32px 24px 80px}.top{display:flex;align-items:flex-end;justify-content:space-between;gap:20px;flex-wrap:wrap;margin-bottom:24px}.top h1{font-size:26px;margin:0 0 6px}.top p{margin:0;color:var(--soft);font-size:14px}.tabs{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:24px;position:sticky;top:0;z-index:20;background:var(--bg);padding:10px 0}.tab{border:1px solid var(--line);background:var(--surface);color:var(--soft);padding:9px 18px;border-radius:10px;cursor:pointer;font-size:14px;font-weight:600}.tab:hover{border-color:var(--brand);color:var(--brand)}.tab.active{background:var(--brand);color:#fff;border-color:var(--brand)}.doc{display:none}.doc.show{display:block}.doc-head{display:flex;align-items:baseline;gap:14px;flex-wrap:wrap;margin-bottom:8px}.doc-head h2{font-size:20px;margin:0}.doc-file{color:var(--muted);font-size:12px;font-family:ui-monospace,monospace}.doc-actions{display:flex;gap:8px;margin-bottom:16px}.mini{border:1px solid var(--line);background:var(--surface);color:var(--soft);padding:5px 12px;border-radius:7px;cursor:pointer;font-size:12px}.mini:hover{border-color:var(--brand);color:var(--brand)}.sec{background:var(--surface);border:1px solid var(--line);border-radius:12px;margin-bottom:10px;overflow:hidden}.sec.sec-l3{margin-left:26px}.sec>summary{list-style:none;cursor:pointer;padding:14px 18px;display:flex;align-items:center;justify-content:space-between;gap:12px;user-select:none;font-weight:600}.sec-l2>summary{font-size:16px;background:#fbfcfe}.sec-l3>summary{font-size:14px;color:var(--soft)}.sec>summary::-webkit-details-marker{display:none}.sec>summary:hover{background:var(--brandsoft)}.chev{color:var(--muted);font-size:18px;transition:transform .15s}.sec[open]>.chev{transform:rotate(90deg)}.sec-body{padding:4px 18px 18px;border-top:1px solid var(--line)}.sec-body h4{font-size:15px;margin:16px 0 8px;color:var(--brand)}.sec-body p{margin:8px 0;color:var(--soft)}.sec-body ul,.sec-body ol{padding-left:22px;margin:8px 0;color:var(--soft)}.sec-body li{margin:4px 0}code{background:#f1f5f9;padding:1px 5px;border-radius:4px;font-size:.9em;color:#b91c1c;font-family:ui-monospace,monospace}hr{border:0;border-top:1px solid var(--line);margin:14px 0}blockquote{margin:8px 0;padding:8px 14px;border-left:3px solid var(--brand);background:var(--brandsoft);color:var(--soft);border-radius:0 6px 6px 0;font-size:13px}.tablewrap{overflow-x:auto;margin:12px 0}table{border-collapse:collapse;width:100%;font-size:13px;min-width:520px}th,td{border:1px solid var(--line);padding:8px 10px;text-align:left;vertical-align:top}th{background:#f8fafc;font-weight:600}td{color:var(--soft)}.codewrap{position:relative;margin:12px 0}.codewrap pre{background:#0f172a;color:#e2e8f0;padding:16px;border-radius:10px;overflow-x:auto;margin:0;font-size:12.5px;line-height:1.55}.codewrap pre code{background:none;color:inherit;padding:0;font-size:inherit}.copybtn{position:absolute;right:10px;top:8px;background:#334155;color:#e2e8f0;border:0;border-radius:6px;padding:4px 10px;font-size:11px;cursor:pointer;z-index:2}.copybtn:hover{background:var(--brand);color:#fff}.toast{position:fixed;bottom:28px;left:50%;transform:translateX(-50%) translateY(20px);background:var(--ink);color:#fff;padding:10px 20px;border-radius:8px;font-size:14px;opacity:0;pointer-events:none;transition:.2s;z-index:99}.toast.show{opacity:1;transform:translateX(-50%) translateY(0)}.tip{background:var(--accent);color:#fff;border-radius:8px;padding:8px 14px;font-size:12px;margin-left:auto}@media(max-width:640px){.wrap{padding:20px 14px 60px}.sec.sec-l3{margin-left:10px}}</style></head><body><div class="wrap"><div class="top"><div><h1>雅思学习网站 · 阶段二文档</h1><p>PRD → SPEC → TICKETS　|　点击标题展开 / 收起，代码块一键复制</p></div><span class="tip">原生折叠 · 无需插件</span></div><div class="tabs"><button class="tab active" data-t="PRD.md" type="button">📋 PRD 需求</button><button class="tab" data-t="SPEC.md" type="button">⚙️ SPEC 技术方案</button><button class="tab" data-t="TICKETS.md" type="button">🎫 TICKETS 任务清单</button></div><div class="doc" data-doc="PRD.md"><div class="doc-head"><h2>雅思学习网站 · 产品需求文档（PRD）</h2><span class="doc-file">PRD.md</span></div><div class="doc-actions"><button type="button" class="mini" onclick="expandAll('PRD.md',true)">全部展开</button><button type="button" class="mini" onclick="expandAll('PRD.md',false)">全部收起</button></div><details class="sec sec-l2" id="PRD.md-0"><summary><span class="sec-title">1. 背景与问题陈述</span><span class="chev">▸</span></summary><div class="sec-body"><p>阶段一已交付一个界面完整、可点击演示的前端原型：10 个页面、练习流程跑通、电脑和平板适配、构建与冒烟测试全部通过。但它<strong>不能作为真正的产品使用</strong>——数据只存在浏览器 localStorage，换设备就没了；登录是假的；写作和口语批改是写死的假报告；题目无法维护。</p>
+<p>阶段二要解决的问题：<strong>把一个演示用的原型，升级为一个真实可用、能上线给雅思考生使用的产品</strong>。核心是三件事——真实账号、真实数据、真实 AI 批改。</p></div></details><details class="sec sec-l2" id="PRD.md-1"><summary><span class="sec-title">2. 产品目标与非目标</span><span class="chev">▸</span></summary><div class="sec-body"></div></details><details class="sec sec-l3" id="PRD.md-2"><summary><span class="sec-title">目标</span><span class="chev">▸</span></summary><div class="sec-body"><ol><li>用户能注册登录，学习记录云端保存、跨设备同步。</li><li>管理员能维护题库、查看用户与使用情况。</li><li>写作 / 口语提交后调用真实大模型，返回分项评分与改进建议。</li><li>听力 / 阅读提交后自动判分并给出错题解析。</li><li>成本可控（每月百元以内），密钥安全，不自己维护服务器。</li></ol></div></details><details class="sec sec-l3" id="PRD.md-3"><summary><span class="sec-title">非目标（本阶段明确不做）</span><span class="chev">▸</span></summary><div class="sec-body"><ul><li>不做词汇背诵模块。</li><li>不做移动端原生 App（仅网页，适配电脑 + 平板）。</li><li>不做文生图 / 语音合成等与雅思学习无关的能力。</li><li>不接入真实麦克风录音与音频文件（沿用占位交互，音频素材后续补）。</li><li>不做支付 / 会员体系。</li><li>不追求题库规模，先用自编题跑通闭环。</li></ul></div></details><details class="sec sec-l2" id="PRD.md-4"><summary><span class="sec-title">3. 用户角色</span><span class="chev">▸</span></summary><div class="sec-body"><div class="tablewrap"><table><thead><tr><th>角色</th><th>描述</th><th>核心诉求</th></tr></thead><tbody><tr><td>访客</td><td>未登录用户</td><td>浏览首页、查看题库介绍；触发练习时引导登录</td></tr><tr><td>学员</td><td>注册登录的雅思考生</td><td>练习、批改、看进度与薄弱项</td></tr><tr><td>管理员</td><td>内容运营者</td><td>导入维护题库、查看用户列表、查看使用情况、控制成本</td></tr></tbody></table></div>
+<p>权限模型：访客只读；学员只能读写自己的数据；管理员可读写全局数据。</p></div></details><details class="sec sec-l2" id="PRD.md-5"><summary><span class="sec-title">4. 核心用户流程</span><span class="chev">▸</span></summary><div class="sec-body"><p><strong>学员主流程</strong>：登录 → 首页 → 题库列表（筛选）→ 听力/阅读练习 → 交卷 → 自动判分 + 错题解析 → 记录入个人中心；或 写作/口语 → 提交 → AI 批改报告 → 记录入个人中心 → 查看正确率趋势与薄弱题型。</p>
+<p><strong>管理员主流程</strong>：登录（管理员角色）→ 后台 → 批量导入题目 → 查看用户列表 → 查看生图（批改）使用记录 → 查看本月 API 用量。</p></div></details><details class="sec sec-l2" id="PRD.md-6"><summary><span class="sec-title">5. 功能需求</span><span class="chev">▸</span></summary><div class="sec-body"><blockquote>每条带验收标准，作为后续 Ticket 的拆分依据。</blockquote></div></details><details class="sec sec-l3" id="PRD.md-7"><summary><span class="sec-title">F1 账号系统</span><span class="chev">▸</span></summary><div class="sec-body"><ul><li>邮箱 + 密码注册 / 登录 / 退出（Supabase Auth）。</li><li>未登录访问练习页 → 跳转登录页；登录后回到原页面。</li><li><strong>验收</strong>：注册后能登录；刷新页面保持登录；退出后需重新登录；未登录访问 <code>/writing</code> 被拦截。</li></ul></div></details><details class="sec sec-l3" id="PRD.md-8"><summary><span class="sec-title">F2 云端学习记录</span><span class="chev">▸</span></summary><div class="sec-body"><ul><li>做题记录、批改报告、正确率统计存数据库，按用户隔离（RLS）。</li><li>个人中心从数据库读取，不再读 localStorage。</li><li><strong>验收</strong>：电脑做题 → 平板登录同一账号能看到记录；A 用户看不到 B 用户的数据。</li></ul></div></details><details class="sec sec-l3" id="PRD.md-9"><summary><span class="sec-title">F3 题库批量导入</span><span class="chev">▸</span></summary><div class="sec-body"><ul><li>后台上传 CSV / Excel，字段映射预览，确认后入库。</li><li>字段：科目、题型、题干、选项、答案、解析、音频链接。</li><li>学员端题库列表从数据库读取并支持筛选。</li><li><strong>验收</strong>：导入一份 10 行的自编题 CSV，学员端能筛到并进入练习。</li></ul></div></details><details class="sec sec-l3" id="PRD.md-10"><summary><span class="sec-title">F4 听力 / 阅读自动判分</span><span class="chev">▸</span></summary><div class="sec-body"><ul><li>交卷后按答案自动算分，展示正确率与逐题解析。</li><li>结果写入 F2 记录。</li><li><strong>验收</strong>：故意答错 2 题，得分与解析正确；记录出现在个人中心。</li></ul></div></details><details class="sec sec-l3" id="PRD.md-11"><summary><span class="sec-title">F5 写作 AI 批改</span><span class="chev">▸</span></summary><div class="sec-body"><ul><li>提交大 / 小作文 → 服务端调用大模型 → 返回四项评分（任务回应、连贯、词汇、语法）+ 改进建议 + 句子升级示例。</li><li>仅登录用户可用；每人每日限次。</li><li><strong>验收</strong>：提交一篇作文，30 秒内返回结构化报告；报告存入个人中心；未登录调用被拒绝。</li></ul></div></details><details class="sec sec-l3" id="PRD.md-12"><summary><span class="sec-title">F6 口语 AI 反馈</span><span class="chev">▸</span></summary><div class="sec-body"><ul><li>提交口语文本（或转写文本）→ 服务端调用大模型 → 返回流利度 / 词汇 / 语法 / 发音四维评分与建议。</li><li><strong>验收</strong>：提交文本后返回结构化反馈；计入每日限次。</li></ul></div></details><details class="sec sec-l3" id="PRD.md-13"><summary><span class="sec-title">F7 学习统计</span><span class="chev">▸</span></summary><div class="sec-body"><ul><li>正确率趋势图、练习频次、薄弱题型分析，数据来自 F2 记录。</li><li><strong>验收</strong>：做题后趋势图数据随之更新；薄弱题型按正确率排序。</li></ul></div></details><details class="sec sec-l3" id="PRD.md-14"><summary><span class="sec-title">F8 后台管理</span><span class="chev">▸</span></summary><div class="sec-body"><ul><li>用户列表（注册时间、练习次数、批改次数）。</li><li>题库维护（查看 / 删除题目）。</li><li>使用情况概览（批改次数、本月 API 用量与估算成本）。</li><li><strong>验收</strong>：管理员能看到全部用户与用量；普通学员访问 <code>/admin</code> 被拒绝。</li></ul></div></details><details class="sec sec-l3" id="PRD.md-15"><summary><span class="sec-title">F9 成本控制与安全</span><span class="chev">▸</span></summary><div class="sec-body"><ul><li>API 密钥只存服务端环境变量，前端零密钥。</li><li>仅登录用户可用批改；每人每日限次（默认 5 次）；月度预算上限与告警。</li><li>数据库启用 RLS，用户只能访问自己的数据。</li><li><strong>验收</strong>：前端代码与构建产物中搜不到密钥；超限请求被拒绝并返回友好提示。</li></ul></div></details><details class="sec sec-l3" id="PRD.md-16"><summary><span class="sec-title">F10 部署与 CI</span><span class="chev">▸</span></summary><div class="sec-body"><ul><li>GitHub Actions：push 自动跑类型检查 + 构建（+ 冒烟测试）。</li><li>Vercel 部署，绑定域名。</li><li><strong>验收</strong>：push 后 CI 通过；线上访问正常；刷新子路由不 404。</li></ul></div></details><details class="sec sec-l2" id="PRD.md-17"><summary><span class="sec-title">6. 非功能需求</span><span class="chev">▸</span></summary><div class="sec-body"><div class="tablewrap"><table><thead><tr><th>类别</th><th>要求</th></tr></thead><tbody><tr><td>多端适配</td><td>电脑 + 平板（iPad / 安卓，横竖屏）无横向滚动、无溢出；触屏目标 ≥44px</td></tr><tr><td>性能</td><td>首屏加载 &lt; 3 秒；批改接口响应 &lt; 30 秒</td></tr><tr><td>安全</td><td>密钥仅服务端；RLS 数据隔离；密码不明文存储；CORS 显式来源</td></tr><tr><td>成本</td><td>大模型 API 每月 ≤ 100 元；三层保险（登录限制 / 每日限次 / 月度告警）</td></tr><tr><td>可维护性</td><td>配置集中在环境变量；错误处理统一；数据访问集中，避免 N+1</td></tr></tbody></table></div></div></details><details class="sec sec-l2" id="PRD.md-18"><summary><span class="sec-title">7. 技术约束</span><span class="chev">▸</span></summary><div class="sec-body"><ul><li>前端沿用阶段一：React + Vite + Tailwind CSS v4 + TypeScript，不换栈。</li><li>后端：Supabase（Auth + Postgres + Edge Functions），不自己维护服务器。</li><li>AI：DeepSeek API（低价，符合预算），调用走服务端 Edge Function。</li><li>CI：GitHub Actions；部署：Vercel。</li><li>数据层集中封装，页面不直接写 SQL，方便后续替换。</li></ul></div></details><details class="sec sec-l2" id="PRD.md-19"><summary><span class="sec-title">8. 范围控制（重要）</span><span class="chev">▸</span></summary><div class="sec-body"><p>作业要求 ticket 不超过 20 个。本 PRD 已按此约束设计：</p>
+<ul><li>共 10 个功能项（F1–F10），预计拆 15–18 个 Ticket。</li><li>F5 / F6 共用一套 AI 调用封装，不重复造轮子。</li><li>F8 后台只做「够用」：列表 + 删除 + 用量，不做复杂报表。</li><li>题库先自编 20–30 题跑通流程，不追求真实真题规模。</li></ul></div></details><details class="sec sec-l2" id="PRD.md-20"><summary><span class="sec-title">9. 成功指标</span><span class="chev">▸</span></summary><div class="sec-body"><ul><li>10 个功能项全部通过验收标准。</li><li>CI 全绿，线上可访问，刷新子路由不 404。</li><li>电脑与平板两端均可完成完整学习闭环。</li><li>月度 API 成本在预算内。</li></ul></div></details><details class="sec sec-l2" id="PRD.md-21"><summary><span class="sec-title">10. 风险与开放问题</span><span class="chev">▸</span></summary><div class="sec-body"><div class="tablewrap"><table><thead><tr><th>风险 / 问题</th><th>处理建议</th></tr></thead><tbody><tr><td>剑桥真题版权</td><td>题库用自编题或已授权素材</td></tr><tr><td>DeepSeek 账号与密钥</td><td>需你提供；密钥只进服务端环境变量，不进代码库</td></tr><tr><td>Supabase 项目</td><td>需你注册创建项目，拿到 URL 与 anon key</td></tr><tr><td>录音 / 音频素材</td><td>本阶段沿用占位，真实素材后续补</td></tr><tr><td>冲刺周期</td><td>严格按 Ticket 逐个实现，不做计划外功能</td></tr></tbody></table></div>
+<hr>
+<p>*下一步：基于本 PRD 编写 Spec（技术方案与数据模型），再拆分为不超过 20 个 Ticket。*</p></div></details></div>
+<div class="doc" data-doc="SPEC.md"><div class="doc-head"><h2>雅思学习网站 · 技术规格说明书（Spec）</h2><span class="doc-file">SPEC.md</span></div><div class="doc-actions"><button type="button" class="mini" onclick="expandAll('SPEC.md',true)">全部展开</button><button type="button" class="mini" onclick="expandAll('SPEC.md',false)">全部收起</button></div><details class="sec sec-l2" id="SPEC.md-0"><summary><span class="sec-title">0. 本文档的作用</span><span class="chev">▸</span></summary><div class="sec-body"><p>PRD 定义了「做什么」，Spec 定义「怎么做」。本文之后不再讨论产品范围，只讨论实现约定。所有 Ticket 必须以本文为准；与 PRD 冲突时，以 PRD 的功能与验收标准为准，以本文为实现细节依据。</p>
+<p><strong>三条不可违背的约束</strong>（来自 PRD 与阶段一经验）：</p>
+<ol><li>前端不换栈，继续 React 19 + Vite 6 + TypeScript + Tailwind v4。</li><li>任何密钥不得出现在前端代码、构建产物或 Git 仓库中。</li><li>数据访问集中封装，页面组件不直接写 SQL 或直连数据库。</li></ol>
+<hr></div></details><details class="sec sec-l2" id="SPEC.md-1"><summary><span class="sec-title">1. 架构总览</span><span class="chev">▸</span></summary><div class="sec-body"><div class="codewrap"><button class="copybtn" type="button">复制</button><pre><code>┌──────────────────────────────────────────────────────────────┐
+│  浏览器（电脑 / 平板）                                        │
+│  React SPA · 路由守卫 · Supabase JS Client                   │
+└───────────────┬──────────────────────────┬───────────────────┘
+                │ ① 数据读写（带用户 JWT）  │ ② 批改请求（带 JWT）
+                ▼                          ▼
+┌───────────────────────────┐   ┌──────────────────────────────┐
+│  Supabase Postgres        │   │  Supabase Edge Function      │
+│  - Auth（用户 / 会话）     │   │  ai-correct                  │
+│  - 业务表（RLS 隔离）      │◄──┤  - 校验 JWT / 角色           │
+│  - ai_usage（限次+成本）   │   │  - 查当日限次 / 月度预算      │
+└───────────────────────────┘   │  - 调 DeepSeek（密钥仅此处）  │
+                                │  - 结构化结果写回数据库       │
+                                └──────────┬───────────────────┘
+                                           ▼
+                                   ┌──────────────────┐
+                                   │  DeepSeek API    │
+                                   └──────────────────┘</code></pre></div>
+<p><strong>关键设计决定</strong>：批改必须经过 Edge Function，前端绝不直接调用 DeepSeek。原因有三——密钥安全、限次与预算只能在服务端强制、结果由服务端统一落库防止伪造。</p>
+<p><strong>写作批改完整链路</strong>（口语同构）：</p>
+<div class="codewrap"><button class="copybtn" type="button">复制</button><pre><code>提交作文 → 前端调用 ai-correct(kind=&#x27;writing&#x27;) → Edge Function 校验 JWT
+→ 查 ai_usage 当日次数与本月累计成本 → 未超限则调 DeepSeek
+→ 解析 JSON 报告 → 写 writing_submissions + ai_usage → 返回报告
+→ 前端展示报告并更新个人中心数据</code></pre></div>
+<hr></div></details><details class="sec sec-l2" id="SPEC.md-2"><summary><span class="sec-title">2. 技术栈与依赖</span><span class="chev">▸</span></summary><div class="sec-body"></div></details><details class="sec sec-l3" id="SPEC.md-3"><summary><span class="sec-title">2.1 沿用（不改动）</span><span class="chev">▸</span></summary><div class="sec-body"><div class="tablewrap"><table><thead><tr><th>项</th><th>版本</th><th>说明</th></tr></thead><tbody><tr><td>React / react-dom</td><td>19</td><td>现有</td></tr><tr><td>Vite</td><td>6.x（现有 6.4.6）</td><td>不升级大版本，避免破坏现有配置</td></tr><tr><td>TypeScript</td><td>~5.7（strict）</td><td>现有</td></tr><tr><td>Tailwind CSS</td><td>v4（<code>@tailwindcss/vite</code>，CSS-first <code>@theme</code>）</td><td>现有，无 <code>tailwind.config.js</code></td></tr><tr><td>react-router-dom</td><td>v7</td><td>现有</td></tr><tr><td>lucide-react / clsx</td><td>现有</td><td>图标与类名</td></tr></tbody></table></div></div></details><details class="sec sec-l3" id="SPEC.md-4"><summary><span class="sec-title">2.2 新增依赖</span><span class="chev">▸</span></summary><div class="sec-body"><div class="tablewrap"><table><thead><tr><th>包</th><th>用途</th><th>安装位置</th></tr></thead><tbody><tr><td><code>@supabase/supabase-js</code></td><td>前端 Auth + 数据库访问</td><td>前端 dependencies</td></tr><tr><td><code>papaparse</code></td><td>后台 CSV 解析（字段映射预览）</td><td>前端 dependencies</td></tr><tr><td><code>xlsx</code></td><td>Excel 导入（<strong>可选</strong>，先做 CSV，Excel 可后续用「另存为 CSV」替代）</td><td>前端 dependencies</td></tr></tbody></table></div></div></details><details class="sec sec-l3" id="SPEC.md-5"><summary><span class="sec-title">2.3 明确不引入</span><span class="chev">▸</span></summary><div class="sec-body"><ul><li>状态管理库（Zustand/Redux）：现有 Context 够用。</li><li>UI 组件库、图表库：阶段一已用 Tailwind + 手写 SVG/CSS，继续保持。</li><li>axios：Supabase Client 与原生 <code>fetch</code> 足够。</li><li>任何在前端读取的密钥环境变量（除 <code>VITE_SUPABASE_ANON_KEY</code>，它是公开可泄露的匿名公钥，安全边界靠 RLS）。</li></ul></div></details><details class="sec sec-l3" id="SPEC.md-6"><summary><span class="sec-title">2.4 Edge Function 运行时</span><span class="chev">▸</span></summary><div class="sec-body"><p>Supabase Edge Functions 使用 <strong>Deno</strong> 运行时，不写 <code>package.json</code>，依赖通过 <code>npm:</code> 或 <code>jsr:</code> 导入。DeepSeek 调用用原生 <code>fetch</code>，无需 SDK。</p>
+<hr></div></details><details class="sec sec-l2" id="SPEC.md-7"><summary><span class="sec-title">3. 数据库设计</span><span class="chev">▸</span></summary><div class="sec-body"><p>所有表在 <code>supabase/migrations/</code> 下以编号 SQL 文件管理（如 <code>0001_init.sql</code>），纳入 Git。表名统一小写下划线，主键统一 <code>uuid</code> 且 <code>default gen_random_uuid()</code>，时间统一 <code>timestamptz default now()</code>。</p></div></details><details class="sec sec-l3" id="SPEC.md-8"><summary><span class="sec-title">3.1 表清单与关系</span><span class="chev">▸</span></summary><div class="sec-body"><div class="codewrap"><button class="copybtn" type="button">复制</button><pre><code>auth.users（Supabase 内置）
+   └── profiles            1:1   用户资料与角色
+   ├── attempts            1:N   做题记录
+   ├── writing_submissions 1:N   写作提交与报告
+   ├── speaking_submissions 1:N  口语提交与报告
+   └── ai_usage            1:N   AI 调用流水（限次 / 成本）
+
+question_sets  1:N  questions</code></pre></div></div></details><details class="sec sec-l3" id="SPEC.md-9"><summary><span class="sec-title">3.2 建表要点（字段定义）</span><span class="chev">▸</span></summary><div class="sec-body"><div class="codewrap"><button class="copybtn" type="button">复制</button><pre><code>-- 用户资料：与 auth.users 一一对应
+create table public.profiles (
+  id uuid primary key references auth.users(id) on delete cascade,
+  display_name text,
+  role text not null default &#x27;student&#x27; check (role in (&#x27;student&#x27;,&#x27;admin&#x27;)),
+  created_at timestamptz not null default now()
+);
+
+-- 新用户注册时自动建 profile（触发器）
+create function public.handle_new_user()
+returns trigger language plpgsql security definer set search_path = public as $$
+begin
+  insert into public.profiles (id, display_name)
+  values (new.id, coalesce(new.raw_user_meta_data-&gt;&gt;&#x27;display_name&#x27;, split_part(new.email,&#x27;@&#x27;,1)));
+  return new;
+end $$;
+create trigger on_auth_user_created
+  after insert on auth.users for each row execute function public.handle_new_user();
+
+-- 题集
+create table public.question_sets (
+  id uuid primary key default gen_random_uuid(),
+  subject text not null check (subject in (&#x27;listening&#x27;,&#x27;reading&#x27;,&#x27;writing&#x27;,&#x27;speaking&#x27;)),
+  title text not null,
+  type_label text,
+  difficulty text check (difficulty in (&#x27;easy&#x27;,&#x27;medium&#x27;,&#x27;hard&#x27;)),
+  duration_min int,
+  description text,
+  created_by uuid references public.profiles(id),
+  created_at timestamptz not null default now()
+);
+
+-- 题目
+create table public.questions (
+  id uuid primary key default gen_random_uuid(),
+  set_id uuid not null references public.question_sets(id) on delete cascade,
+  &quot;index&quot; int not null,
+  grp text,                       -- 对应现有类型 group，如 &quot;Questions 1–4&quot;
+  type text not null check (type in (&#x27;single&#x27;,&#x27;multiple&#x27;,&#x27;fill&#x27;)),
+  stem text not null,
+  options jsonb,                  -- [{label:&#x27;A&#x27;,text:&#x27;...&#x27;}]
+  answer jsonb not null,          -- 字符串或字符串数组
+  explanation text,
+  tag text,                       -- 薄弱题型分析用
+  unique (set_id, &quot;index&quot;)
+);
+
+-- 做题记录（听力/阅读）
+create table public.attempts (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references public.profiles(id) on delete cascade,
+  subject text not null check (subject in (&#x27;listening&#x27;,&#x27;reading&#x27;)),
+  set_id uuid not null references public.question_sets(id),
+  score int not null,
+  total int not null,
+  accuracy numeric(5,2) not null,
+  duration_sec int not null,
+  answers jsonb not null,         -- [{questionId, yourAnswer, correct}]
+  finished_at timestamptz not null default now()
+);
+create index attempts_user_time on public.attempts(user_id, finished_at desc);
+
+-- 写作提交（报告由 Edge Function 写回）
+create table public.writing_submissions (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references public.profiles(id) on delete cascade,
+  prompt_id text not null,
+  task text not null check (task in (&#x27;task1&#x27;,&#x27;task2&#x27;)),
+  content text not null,
+  word_count int not null,
+  report jsonb,                   -- BandReport 结构，见 §5.3
+  status text not null default &#x27;pending&#x27; check (status in (&#x27;pending&#x27;,&#x27;done&#x27;,&#x27;failed&#x27;)),
+  created_at timestamptz not null default now()
+);
+
+-- 口语提交
+create table public.speaking_submissions (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references public.profiles(id) on delete cascade,
+  topic_id text not null,
+  transcript text not null,
+  report jsonb,                   -- SpeakingFeedback 结构
+  duration_sec int,
+  status text not null default &#x27;pending&#x27; check (status in (&#x27;pending&#x27;,&#x27;done&#x27;,&#x27;failed&#x27;)),
+  created_at timestamptz not null default now()
+);
+
+-- AI 调用流水：限次、预算、后台用量都读这张表
+create table public.ai_usage (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references public.profiles(id) on delete cascade,
+  kind text not null check (kind in (&#x27;writing&#x27;,&#x27;speaking&#x27;)),
+  tokens_in int not null default 0,
+  tokens_out int not null default 0,
+  cost_cny numeric(10,4) not null default 0,
+  model text,
+  created_at timestamptz not null default now()
+);
+create index ai_usage_user_time on public.ai_usage(user_id, created_at desc);</code></pre></div></div></details><details class="sec sec-l3" id="SPEC.md-10"><summary><span class="sec-title">3.3 与现有 TypeScript 类型的映射</span><span class="chev">▸</span></summary><div class="sec-body"><p>阶段一 <code>src/types/index.ts</code> 已定义 <code>QuestionSet</code>、<code>Question</code>、<code>WritingPrompt</code>、<code>BandReport</code>、<code>SpeakingTopic</code>、<code>SpeakingFeedback</code>、<code>AttemptRecord</code>。阶段二约定：</p>
+<ul><li>保留这些类型作为<strong>前端契约</strong>，字段尽量不改；数据库字段名与之一一对应。</li><li>唯一重命名：<code>Question.group</code> 在数据库中为 <code>grp</code>（避免 SQL 保留词歧义），在 <code>src/lib/mappers.ts</code> 中做映射转换。</li><li>新增 <code>Profile</code>、<code>AiUsage</code> 类型。</li><li>页面只依赖这些类型，不依赖数据库行结构；转换集中在 <code>src/lib/mappers.ts</code>。</li></ul></div></details><details class="sec sec-l3" id="SPEC.md-11"><summary><span class="sec-title">3.4 行级安全（RLS）—— 所有表必须启用</span><span class="chev">▸</span></summary><div class="sec-body"><div class="codewrap"><button class="copybtn" type="button">复制</button><pre><code>alter table public.profiles enable row level security;
+alter table public.question_sets enable row level security;
+alter table public.questions enable row level security;
+alter table public.attempts enable row level security;
+alter table public.writing_submissions enable row level security;
+alter table public.speaking_submissions enable row level security;
+alter table public.ai_usage enable row level security;
+
+-- 管理员判定函数（security definer 避免递归 RLS）
+create or replace function public.is_admin()
+returns boolean language sql security definer set search_path = public as $$
+  select exists (select 1 from public.profiles
+                 where id = auth.uid() and role = &#x27;admin&#x27;);
+$$;
+
+-- profiles：本人可读；管理员可读全部；本人可改自己的非 role 字段
+create policy &quot;profile_read_own&quot; on public.profiles
+  for select using (id = auth.uid() or public.is_admin());
+create policy &quot;profile_update_own&quot; on public.profiles
+  for update using (id = auth.uid()) with check (id = auth.uid());
+
+-- 防止用户把自己改成管理员
+create or replace function public.guard_role_change()
+returns trigger language plpgsql security definer set search_path = public as $$
+begin
+  if new.role is distinct from old.role and not public.is_admin() then
+    raise exception &#x27;role change not allowed&#x27;;
+  end if;
+  return new;
+end $$;
+create trigger guard_profile_role
+  before update on public.profiles for each row execute function public.guard_role_change();
+
+-- 题库：登录用户可读；仅管理员可写
+create policy &quot;sets_read&quot; on public.question_sets for select to authenticated using (true);
+create policy &quot;sets_write_admin&quot; on public.question_sets for all to authenticated using (public.is_admin());
+create policy &quot;questions_read&quot; on public.questions for select to authenticated using (true);
+create policy &quot;questions_write_admin&quot; on public.questions for all to authenticated using (public.is_admin());
+
+-- 个人数据：仅本人可读写
+create policy &quot;attempts_own&quot; on public.attempts for all to authenticated
+  using (user_id = auth.uid()) with check (user_id = auth.uid());
+create policy &quot;writing_own&quot; on public.writing_submissions for all to authenticated
+  using (user_id = auth.uid()) with check (user_id = auth.uid());
+create policy &quot;speaking_own&quot; on public.speaking_submissions for all to authenticated
+  using (user_id = auth.uid()) with check (user_id = auth.uid());
+create policy &quot;usage_own&quot; on public.ai_usage for select to authenticated using (user_id = auth.uid());
+
+-- 管理员读全部用量/记录
+create policy &quot;usage_admin&quot; on public.ai_usage for select to authenticated using (public.is_admin());
+create policy &quot;attempts_admin&quot; on public.attempts for select to authenticated using (public.is_admin());</code></pre></div>
+<blockquote>注意：<code>question_sets</code> / <code>questions</code> 的 select 策略用 <code>to authenticated</code>，即访客读不到题库数据。首页若需展示题库概览，使用静态 <code>src/data/subjects.ts</code>（科目元信息），不查库。这与 PRD「访客只读题库介绍」一致。</blockquote>
+<hr></div></details><details class="sec sec-l2" id="SPEC.md-12"><summary><span class="sec-title">4. 认证与权限</span><span class="chev">▸</span></summary><div class="sec-body"></div></details><details class="sec sec-l3" id="SPEC.md-13"><summary><span class="sec-title">4.1 认证方式</span><span class="chev">▸</span></summary><div class="sec-body"><p>Supabase Auth，邮箱 + 密码。前端只使用 <code>signUp</code> / <code>signInWithPassword</code> / <code>signOut</code> / <code>getSession</code> / <code>onAuthStateChange</code>。<strong>禁止</strong>在前端使用 service_role key。</p></div></details><details class="sec sec-l3" id="SPEC.md-14"><summary><span class="sec-title">4.2 角色</span><span class="chev">▸</span></summary><div class="sec-body"><ul><li>角色存 <code>profiles.role</code>，取值 <code>student</code> / <code>admin</code>。</li><li>新用户注册默认 <code>student</code>，由 <code>handle_new_user</code> 触发器写入。</li><li>首个管理员由项目所有者在 Supabase Dashboard 手动把对应 <code>profiles.role</code> 改为 <code>admin</code>（不提供前端自助升级入口）。</li><li>前端角色读取：<code>src/context/AuthContext.tsx</code> 登录后查询 <code>profiles</code> 获取 role 并缓存。</li></ul></div></details><details class="sec sec-l3" id="SPEC.md-15"><summary><span class="sec-title">4.3 路由守卫</span><span class="chev">▸</span></summary><div class="sec-body"><div class="tablewrap"><table><thead><tr><th>路由</th><th>访客</th><th>学员</th><th>管理员</th></tr></thead><tbody><tr><td><code>/</code>、<code>/login</code>、<code>/bank/:subject</code>（介绍）</td><td>允许</td><td>允许</td><td>允许</td></tr><tr><td><code>/listening/:id</code>、<code>/reading/:id</code>、<code>/writing</code>、<code>/speaking</code></td><td>跳 <code>/login?next=当前路径</code></td><td>允许</td><td>允许</td></tr><tr><td><code>/results/:id</code>、<code>/profile</code></td><td>跳登录</td><td>仅本人数据</td><td>允许</td></tr><tr><td><code>/admin</code></td><td>跳登录</td><td>跳首页</td><td>允许</td></tr></tbody></table></div>
+<p>实现：<code>src/components/layout/RequireAuth.tsx</code> 与 <code>RequireAdmin.tsx</code>，在 <code>App.tsx</code> 中以 <code>&lt;Outlet/&gt;</code> 包裹对应路由组。登录后读取 <code>?next=</code> 跳回原页面。</p>
+<hr></div></details><details class="sec sec-l2" id="SPEC.md-16"><summary><span class="sec-title">5. 服务端 API（Supabase Edge Function）</span><span class="chev">▸</span></summary><div class="sec-body"></div></details><details class="sec sec-l3" id="SPEC.md-17"><summary><span class="sec-title">5.1 唯一函数：`ai-correct`</span><span class="chev">▸</span></summary><div class="sec-body"><p>目录：<code>supabase/functions/ai-correct/index.ts</code>。写作与口语共用一个函数，用 <code>kind</code> 区分，避免重复部署与重复鉴权逻辑。</p>
+<p><strong>请求契约</strong></p>
+<div class="codewrap"><button class="copybtn" type="button">复制</button><pre><code>type CorrectRequest =
+  | { kind: &#x27;writing&#x27;; task: &#x27;task1&#x27; | &#x27;task2&#x27;; promptId: string; content: string }
+  | { kind: &#x27;speaking&#x27;; topicId: string; transcript: string; durationSec?: number };
+
+// Header: Authorization: Bearer &lt;用户 access_token&gt;（必须）</code></pre></div>
+<p><strong>响应契约</strong></p>
+<div class="codewrap"><button class="copybtn" type="button">复制</button><pre><code>type CorrectResponse =
+  | { ok: true; submissionId: string; report: BandReport | SpeakingFeedback; remainingToday: number }
+  | { ok: false; error: &#x27;unauthorized&#x27; | &#x27;limit_exceeded&#x27; | &#x27;budget_exceeded&#x27; | &#x27;upstream_error&#x27; | &#x27;invalid_input&#x27;;
+      message: string; remainingToday?: number };</code></pre></div>
+<p><strong>服务端执行顺序（不可调换）</strong></p>
+<ol><li>校验 <code>Authorization</code>，用 <code>supabase.auth.getUser(token)</code> 得到真实用户；失败返回 <code>unauthorized</code>。</li><li>查 <code>ai_usage</code> 中该用户<strong>当天</strong>（<code>created_at &gt;= 当日 00:00</code>，按 UTC+8 计算）记录数；≥ <code>DAILY_LIMIT</code>（默认 5）返回 <code>limit_exceeded</code>。</li><li>查本月累计 <code>cost_cny</code>；≥ <code>MONTHLY_BUDGET_CNY</code>（默认 100）返回 <code>budget_exceeded</code>。</li><li>组装 prompt（见 §5.3），调用 DeepSeek。</li><li>解析返回 JSON，校验结构；失败返回 <code>upstream_error</code>。</li><li>写入 <code>writing_submissions</code> / <code>speaking_submissions</code>（<code>status=&#x27;done&#x27;</code>, <code>report=...</code>）与 <code>ai_usage</code>（token 数、成本、模型名）。</li><li>返回报告与剩余次数。</li></ol>
+<p><strong>错误兜底</strong>：任何步骤抛错都返回结构化 <code>ok:false</code>，不返回 HTML；前端据此显示友好中文提示。上游超时上限 25 秒，超时返回 <code>upstream_error</code>。</p></div></details><details class="sec sec-l3" id="SPEC.md-18"><summary><span class="sec-title">5.2 DeepSeek 调用约定</span><span class="chev">▸</span></summary><div class="sec-body"><div class="codewrap"><button class="copybtn" type="button">复制</button><pre><code>const res = await fetch(&#x27;https://api.deepseek.com/chat/completions&#x27;, {
+  method: &#x27;POST&#x27;,
+  headers: {
+    &#x27;Authorization&#x27;: `Bearer ${Deno.env.get(&#x27;DEEPSEEK_API_KEY&#x27;)}`,
+    &#x27;Content-Type&#x27;: &#x27;application/json&#x27;,
+  },
+  body: JSON.stringify({
+    model: Deno.env.get(&#x27;DEEPSEEK_MODEL&#x27;) || &#x27;deepseek-v4-pro&#x27;,
+    messages: [
+      { role: &#x27;system&#x27;, content: SYSTEM_PROMPT },
+      { role: &#x27;user&#x27;, content: userPrompt },
+    ],
+    response_format: { type: &#x27;json_object&#x27; },
+    temperature: 0.3,
+    max_tokens: 2000,
+    stream: false,
+  }),
+});</code></pre></div>
+<ul><li>模型名用环境变量配置，便于切换轻量模型（<code>deepseek-flash</code>）控制成本；<strong>具体可用模型名以 DeepSeek 官方文档为准</strong>，发现变更时只改环境变量。</li><li>必须使用 <code>response_format: json_object</code> 强制结构化输出。</li><li>成本估算：<code>cost_cny = tokens_in * UNIT_PRICE_IN + tokens_out * UNIT_PRICE_OUT</code>，两个单价从环境变量读取（单位：元/token），便于后续按官方调价调整。</li></ul></div></details><details class="sec sec-l3" id="SPEC.md-19"><summary><span class="sec-title">5.3 Prompt 与报告结构</span><span class="chev">▸</span></summary><div class="sec-body"><p>Prompt 模板集中放在 <code>supabase/functions/ai-correct/prompts.ts</code>，与代码分离，方便单独调。要求模型严格返回以下 JSON（中文反馈，评分 0–9，可含 0.5）：</p>
+<p><strong>BandReport（写作）</strong></p>
+<div class="codewrap"><button class="copybtn" type="button">复制</button><pre><code>{
+  &quot;overall&quot;: 6.5,
+  &quot;criteria&quot;: [
+    { &quot;key&quot;: &quot;task&quot;, &quot;label&quot;: &quot;任务回应&quot;, &quot;band&quot;: 6.5, &quot;comment&quot;: &quot;...&quot; },
+    { &quot;key&quot;: &quot;coherence&quot;, &quot;label&quot;: &quot;连贯与衔接&quot;, &quot;band&quot;: 6.0, &quot;comment&quot;: &quot;...&quot; },
+    { &quot;key&quot;: &quot;lexical&quot;, &quot;label&quot;: &quot;词汇丰富度&quot;, &quot;band&quot;: 7.0, &quot;comment&quot;: &quot;...&quot; },
+    { &quot;key&quot;: &quot;grammar&quot;, &quot;label&quot;: &quot;语法多样性与准确性&quot;, &quot;band&quot;: 6.0, &quot;comment&quot;: &quot;...&quot; }
+  ],
+  &quot;strengths&quot;: [&quot;...&quot;],
+  &quot;improvements&quot;: [{ &quot;quote&quot;: &quot;原句&quot;, &quot;suggestion&quot;: &quot;建议&quot; }],
+  &quot;upgradedSentences&quot;: [{ &quot;before&quot;: &quot;...&quot;, &quot;after&quot;: &quot;...&quot;, &quot;reason&quot;: &quot;...&quot; }]
+}</code></pre></div>
+<p><strong>SpeakingFeedback（口语）</strong></p>
+<div class="codewrap"><button class="copybtn" type="button">复制</button><pre><code>{
+  &quot;overall&quot;: 6.5,
+  &quot;fluency&quot;: 6.5, &quot;lexical&quot;: 6.0, &quot;grammar&quot;: 6.0, &quot;pronunciation&quot;: 6.5,
+  &quot;transcript&quot;: &quot;原文&quot;,
+  &quot;highlights&quot;: [&quot;...&quot;],
+  &quot;improvements&quot;: [&quot;...&quot;]
+}</code></pre></div>
+<blockquote>结构必须与阶段一 <code>src/types/index.ts</code> 中的 <code>BandReport</code> / <code>SpeakingFeedback</code> 完全一致，前端组件无需重写。</blockquote>
+<hr></div></details><details class="sec sec-l2" id="SPEC.md-20"><summary><span class="sec-title">6. 前端改造清单</span><span class="chev">▸</span></summary><div class="sec-body"></div></details><details class="sec sec-l3" id="SPEC.md-21"><summary><span class="sec-title">6.1 新增文件</span><span class="chev">▸</span></summary><div class="sec-body"><div class="tablewrap"><table><thead><tr><th>文件</th><th>职责</th></tr></thead><tbody><tr><td><code>src/lib/supabase.ts</code></td><td>创建并导出 Supabase Client（只用 anon key）</td></tr><tr><td><code>src/lib/api.ts</code></td><td>封装 <code>ai-correct</code> 调用、错误码 → 中文提示</td></tr><tr><td><code>src/lib/mappers.ts</code></td><td>数据库行 ↔ 前端类型映射（如 <code>grp</code> ↔ <code>group</code>）</td></tr><tr><td><code>src/context/AuthContext.tsx</code></td><td>会话、profile、role、login/logout</td></tr><tr><td><code>src/components/layout/RequireAuth.tsx</code></td><td>登录守卫</td></tr><tr><td><code>src/components/layout/RequireAdmin.tsx</code></td><td>管理员守卫</td></tr><tr><td><code>src/data/subjects.ts</code></td><td>保留静态科目元信息（首页用，不查库）</td></tr></tbody></table></div></div></details><details class="sec sec-l3" id="SPEC.md-22"><summary><span class="sec-title">6.2 改造现有文件</span><span class="chev">▸</span></summary><div class="sec-body"><div class="tablewrap"><table><thead><tr><th>文件</th><th>改动</th></tr></thead><tbody><tr><td><code>src/main.tsx</code></td><td>挂载 <code>AuthProvider</code></td></tr><tr><td><code>src/App.tsx</code></td><td>接入路由守卫；写作用 <code>?submission=</code> 深链读历史报告</td></tr><tr><td><code>src/context/AppStateContext.tsx</code></td><td><strong>去掉 localStorage 作为主数据源</strong>，改为从 Supabase 读写；保留一个 <code>demoMode</code> 开关供未登录浏览演示（不产生真实记录）</td></tr><tr><td><code>src/data/listening.ts</code> / <code>reading.ts</code> / <code>writing.ts</code> / <code>speaking.ts</code></td><td>从静态假数据改为「默认种子 + Supabase 查询」适配层；页面调用签名不变</td></tr><tr><td><code>src/pages/Profile.tsx</code></td><td>统计改从 <code>attempts</code> 等表聚合</td></tr><tr><td><code>src/pages/Admin.tsx</code></td><td>CSV 导入走 papaparse + 字段映射 + 批量入库；用户列表与用量从数据库读</td></tr><tr><td><code>src/pages/Writing.tsx</code> / <code>Speaking.tsx</code></td><td>提交改为调用 <code>src/lib/api.ts</code>，不再生成假报告</td></tr></tbody></table></div></div></details><details class="sec sec-l3" id="SPEC.md-23"><summary><span class="sec-title">6.3 数据迁移策略</span><span class="chev">▸</span></summary><div class="sec-body"><ul><li>阶段一的 localStorage 数据（<code>ielts-studio-demo-v1</code>）为演示数据，<strong>不迁移</strong>，登录后以数据库为准。</li><li>题库初始数据：把阶段一 <code>src/data/*.ts</code> 中的题目导出为一份 CSV（20–30 行自编题），通过后台导入功能入库，作为初始化验收。</li><li>迁移完成后移除 <code>useLocalStorage</code> 的写逻辑，只保留只读兼容（可选）。</li></ul>
+<hr></div></details><details class="sec sec-l2" id="SPEC.md-24"><summary><span class="sec-title">7. 环境变量与配置</span><span class="chev">▸</span></summary><div class="sec-body"></div></details><details class="sec sec-l3" id="SPEC.md-25"><summary><span class="sec-title">7.1 前端（Vercel 项目环境变量，前缀 `VITE_`）</span><span class="chev">▸</span></summary><div class="sec-body"><div class="tablewrap"><table><thead><tr><th>变量</th><th>说明</th></tr></thead><tbody><tr><td><code>VITE_SUPABASE_URL</code></td><td>Supabase 项目 URL</td></tr><tr><td><code>VITE_SUPABASE_ANON_KEY</code></td><td>匿名公钥（可公开，安全靠 RLS）</td></tr></tbody></table></div></div></details><details class="sec sec-l3" id="SPEC.md-26"><summary><span class="sec-title">7.2 Edge Function（Supabase 项目 Secrets，前端不可见）</span><span class="chev">▸</span></summary><div class="sec-body"><div class="tablewrap"><table><thead><tr><th>变量</th><th>说明</th><th>默认值</th></tr></thead><tbody><tr><td><code>DEEPSEEK_API_KEY</code></td><td>DeepSeek 密钥</td><td>必填</td></tr><tr><td><code>DEEPSEEK_MODEL</code></td><td>模型名</td><td><code>deepseek-v4-pro</code></td></tr><tr><td><code>UNIT_PRICE_IN</code> / <code>UNIT_PRICE_OUT</code></td><td>输入/输出单价（元/token）</td><td>按官方价填写</td></tr><tr><td><code>DAILY_LIMIT</code></td><td>每人每日批改次数</td><td><code>5</code></td></tr><tr><td><code>MONTHLY_BUDGET_CNY</code></td><td>全站月度预算上限（元）</td><td><code>100</code></td></tr><tr><td><code>SUPABASE_URL</code> / <code>SUPABASE_SERVICE_ROLE_KEY</code></td><td>Edge Function 写库用（Supabase 自动注入）</td><td>—</td></tr></tbody></table></div>
+<blockquote><code>.env.example</code> 提交到 Git（只含变量名和占位值），<code>.env.local</code> 加入 <code>.gitignore</code>。任何真实密钥不得入库。</blockquote>
+<hr></div></details><details class="sec sec-l2" id="SPEC.md-27"><summary><span class="sec-title">8. 目录结构（阶段二新增部分）</span><span class="chev">▸</span></summary><div class="sec-body"><div class="codewrap"><button class="copybtn" type="button">复制</button><pre><code>雅思学习网站/
+├── PRD.md
+├── SPEC.md                       ← 本文
+├── supabase/
+│   ├── migrations/
+│   │   └── 0001_init.sql         ← 建表 + RLS + 触发器
+│   └── functions/
+│       └── ai-correct/
+│           ├── index.ts
+│           └── prompts.ts
+├── .github/workflows/ci.yml      ← 类型检查 + 构建（+ 冒烟）
+├── .env.example
+├── vercel.json                   ← SPA 回退
+└── src/
+    ├── lib/{supabase,api,mappers}.ts
+    ├── context/AuthContext.tsx
+    └── components/layout/{RequireAuth,RequireAdmin}.tsx</code></pre></div>
+<hr></div></details><details class="sec sec-l2" id="SPEC.md-28"><summary><span class="sec-title">9. CI / 部署</span><span class="chev">▸</span></summary><div class="sec-body"></div></details><details class="sec sec-l3" id="SPEC.md-29"><summary><span class="sec-title">9.1 GitHub Actions（`ci.yml`）</span><span class="chev">▸</span></summary><div class="sec-body"><p>触发：<code>push</code> 与 <code>pull_request</code> 到 <code>main</code>。步骤：</p>
+<ol><li><code>actions/checkout</code> → <code>actions/setup-node</code>（Node 20+，带 npm cache）</li><li><code>npm ci</code></li><li><code>npm run build</code>（含 <code>tsc --noEmit</code>）</li><li>可选：<code>npm run test:smoke</code>（沿用阶段一无头 Chrome 冒烟脚本，迁移后保持通过）</li></ol>
+<p><strong>分支保护</strong>：<code>main</code> 只允许通过 PR 合并，CI 全绿才可合并——对应作业要求的「用 loop 流程，一个个 ticket 实现」。</p></div></details><details class="sec sec-l3" id="SPEC.md-30"><summary><span class="sec-title">9.2 部署</span><span class="chev">▸</span></summary><div class="sec-body"><ul><li>Vercel 导入 GitHub 仓库，框架预设 Vite，构建命令 <code>npm run build</code>，输出 <code>dist</code>。</li><li><code>vercel.json</code> 配置 SPA 回退（所有路径 → <code>index.html</code>），保证刷新子路由不 404。</li><li>生产环境变量在 Vercel 后台填入 §7.1 两项。</li><li>Edge Function 用 <code>supabase functions deploy ai-correct</code> 单独部署，Secrets 用 <code>supabase secrets set</code> 配置。</li></ul>
+<hr></div></details><details class="sec sec-l2" id="SPEC.md-31"><summary><span class="sec-title">10. Ticket 拆分建议（映射到 F1–F10）</span><span class="chev">▸</span></summary><div class="sec-body"><p>共 <strong>18 个</strong>，控制在 20 以内。写作与口语共用一套 AI 调用，不重复造轮子。</p>
+<div class="tablewrap"><table><thead><tr><th>Ticket</th><th>内容</th><th>对应 PRD</th></tr></thead><tbody><tr><td>T01</td><td>初始化 Supabase 项目、环境变量、migration 框架、<code>.env.example</code></td><td>F10</td></tr><tr><td>T02</td><td>建表 + 触发器 + RLS 全量（§3）</td><td>F2/F8/F9</td></tr><tr><td>T03</td><td>Supabase Client + AuthContext（注册/登录/退出/会话恢复）</td><td>F1</td></tr><tr><td>T04</td><td>路由守卫 + <code>?next=</code> 回跳 + 角色读取</td><td>F1</td></tr><tr><td>T05</td><td>题库数据层改造 + 学员端筛选（从 DB 读）</td><td>F3</td></tr><tr><td>T06</td><td>后台 CSV 导入（papaparse + 字段映射 + 批量入库）</td><td>F3</td></tr><tr><td>T07</td><td>听力/阅读判分改造，写入 <code>attempts</code></td><td>F4</td></tr><tr><td>T08</td><td>结果页改造（从 DB 读记录 + 错题解析）</td><td>F4/F2</td></tr><tr><td>T09</td><td><code>ai-correct</code> 骨架：JWT 校验 + 限次 + 预算闸门</td><td>F5/F9</td></tr><tr><td>T10</td><td>DeepSeek 调用封装 + 写作 prompt + 报告落库</td><td>F5</td></tr><tr><td>T11</td><td>写作页改造：提交走 API、深链读历史报告</td><td>F5</td></tr><tr><td>T12</td><td>口语 prompt + 口语页改造（同构 T10/T11）</td><td>F6</td></tr><tr><td>T13</td><td>个人中心改造：DB 数据源 + 趋势图 + 薄弱题型</td><td>F7/F2</td></tr><tr><td>T14</td><td>后台管理页改造：用户列表 + 题库删除 + 用量概览</td><td>F8</td></tr><tr><td>T15</td><td>错误处理统一：限额/超限/网络/未登录友好提示</td><td>F9</td></tr><tr><td>T16</td><td>CI（GitHub Actions）+ Vercel 部署 + <code>vercel.json</code></td><td>F10</td></tr><tr><td>T17</td><td>多端回归（电脑/平板横竖屏）+ 冒烟测试补齐</td><td>非功能</td></tr><tr><td>T18</td><td>端到端验收：按 F1–F10 逐条跑验收标准</td><td>全部</td></tr></tbody></table></div>
+<p><strong>实施纪律</strong>：一次只做一个 Ticket；每个 Ticket 完成后跑 <code>npm run build</code>，并在浏览器里验证该 Ticket 的验收点，再开下一个。</p>
+<hr></div></details><details class="sec sec-l2" id="SPEC.md-32"><summary><span class="sec-title">11. 统一约定</span><span class="chev">▸</span></summary><div class="sec-body"><ul><li><strong>错误处理</strong>：所有 API 返回 §5.1 的 <code>{ok, error, message}</code> 结构；前端在 <code>src/lib/api.ts</code> 中把错误码映射为中文提示，组件不得自行拼错误文案。</li><li><strong>加载态</strong>：所有数据库/API 调用必须有 loading 与失败态，禁止空白页。</li><li><strong>时间</strong>：数据库存 UTC；前端展示按 <code>Asia/Shanghai</code> 格式化（复用阶段一 <code>src/lib/format.ts</code>）。限次判断在服务端按 UTC+8 自然日计算。</li><li><strong>类型</strong>：严格 TS，禁止 <code>any</code>；确需宽松时用 <code>unknown</code> + 类型守卫。</li><li><strong>可复现</strong>：题库种子、prompt 模板、错误文案都写进代码库，不放在对话里。</li></ul>
+<hr></div></details><details class="sec sec-l2" id="SPEC.md-33"><summary><span class="sec-title">12. 待提供 / 开放问题</span><span class="chev">▸</span></summary><div class="sec-body"><p>以下需要项目所有者提供，否则相关 Ticket 无法完成：</p>
+<ol><li><strong>Supabase 项目</strong>：注册并创建项目，提供 URL 与 anon key（T01）。</li><li><strong>DeepSeek 账号与 API Key</strong>：充值少量金额，密钥只填到 Supabase Edge Function Secrets（T09）。</li><li><strong>首个管理员账号</strong>：注册后提供邮箱，由所有者在 Supabase Dashboard 将其 <code>profiles.role</code> 改为 <code>admin</code>（T04/T14）。</li><li><strong>题库内容</strong>：确认使用阶段一自编题导出 CSV，还是另行准备（T06）。</li></ol>
+<p><strong>默认决策</strong>（如无异议即按此执行）：模型用 <code>deepseek-v4-pro</code>；每日限次 5；月度预算 100 元；不做 Excel 导入（用 CSV）；不做真实录音；阶段一演示数据不迁移。</p>
+<hr>
+<p>*下一步：按 §10 拆出 18 个 Ticket（每个含目标、改动文件、验收点），逐个实现。*</p></div></details></div>
+<div class="doc" data-doc="TICKETS.md"><div class="doc-head"><h2>雅思学习网站 · 阶段二 Ticket 清单</h2><span class="doc-file">TICKETS.md</span></div><div class="doc-actions"><button type="button" class="mini" onclick="expandAll('TICKETS.md',true)">全部展开</button><button type="button" class="mini" onclick="expandAll('TICKETS.md',false)">全部收起</button></div><details class="sec sec-l2" id="TICKETS.md-0"><summary><span class="sec-title">一、怎么用这份清单（零基础版）</span><span class="chev">▸</span></summary><div class="sec-body"><p><strong>每个 Ticket 的标准循环：</strong></p>
+<div class="codewrap"><button class="copybtn" type="button">复制</button><pre><code>复制该 Ticket 的提示词 → 发给 Kimi Code → 等它做完
+→ 跑 npm run build → 按「验收点」在浏览器/Supabase 里点一遍
+→ 勾掉这个 Ticket → 再做下一个</code></pre></div>
+<p><strong>每个 Ticket 都必须满足的统一完成标准（Definition of Done）：</strong></p>
+<ol><li><code>npm run build</code> 通过，无 TypeScript 报错。</li><li>浏览器里实际操作过「验收点」里的每一步，能看到预期结果。</li><li>没有引入计划外功能（不加词汇模块、不做真实录音、不接额外 API）。</li><li>没有把任何密钥写进前端代码或 Git 仓库。</li><li>新增或修改的配置都同步写进了 <code>.env.example</code> / <code>SPEC.md</code>（如有变化）。</li></ol>
+<p><strong>推荐执行顺序</strong>（按依赖排，主线一条走到底）：</p>
+<div class="codewrap"><button class="copybtn" type="button">复制</button><pre><code>T01 → T02 → T03 → T04 → T05 → T06 → T07 → T08 → T09 → T10
+→ T11 → T12 → T13 → T14 → T15 → T16 → T17 → T18</code></pre></div>
+<p>其中 T09–T12 是 AI 批改主线，T13/T14 依赖前面产生的数据，T16 之后才是部署与总验收。<strong>不要跳票</strong>——后面的 Ticket 会用到前面的表结构和类型。</p>
+<p><strong>关于阻塞</strong>：T01 需要你先提供 Supabase 项目和 DeepSeek 密钥（见 T01「开工前你要准备的东西」）。在拿到之前，可以让 Kimi Code 先做 T01 的本地部分（装依赖、建目录、写 <code>.env.example</code>），但表里的数据要等 Supabase 项目建好才能验。</p>
+<hr></div></details><details class="sec sec-l2" id="TICKETS.md-1"><summary><span class="sec-title">二、Ticket 总览</span><span class="chev">▸</span></summary><div class="sec-body"><div class="tablewrap"><table><thead><tr><th>ID</th><th>标题</th><th>对应 PRD</th><th>前置</th></tr></thead><tbody><tr><td>T01</td><td>初始化 Supabase 项目与工程配置</td><td>F10</td><td>—</td></tr><tr><td>T02</td><td>建表、触发器与 RLS</td><td>F2/F8/F9</td><td>T01</td></tr><tr><td>T03</td><td>Supabase Client 与认证上下文</td><td>F1</td><td>T02</td></tr><tr><td>T04</td><td>路由守卫与角色</td><td>F1</td><td>T03</td></tr><tr><td>T05</td><td>题库数据层改造与筛选</td><td>F3</td><td>T04</td></tr><tr><td>T06</td><td>后台 CSV 导入</td><td>F3</td><td>T05</td></tr><tr><td>T07</td><td>听力/阅读判分改造</td><td>F4</td><td>T05</td></tr><tr><td>T08</td><td>结果页改造</td><td>F4/F2</td><td>T07</td></tr><tr><td>T09</td><td>ai-correct 骨架：鉴权与限流</td><td>F5/F9</td><td>T03</td></tr><tr><td>T10</td><td>DeepSeek 调用与写作批改</td><td>F5</td><td>T09</td></tr><tr><td>T11</td><td>写作页改造</td><td>F5</td><td>T10</td></tr><tr><td>T12</td><td>口语批改</td><td>F6</td><td>T10</td></tr><tr><td>T13</td><td>个人中心与学习统计</td><td>F7/F2</td><td>T07/T08/T11/T12</td></tr><tr><td>T14</td><td>后台管理页</td><td>F8</td><td>T06</td></tr><tr><td>T15</td><td>统一错误处理</td><td>F9</td><td>T09–T14</td></tr><tr><td>T16</td><td>CI 与部署</td><td>F10</td><td>T15</td></tr><tr><td>T17</td><td>多端回归与冒烟测试</td><td>非功能</td><td>T16</td></tr><tr><td>T18</td><td>端到端总验收</td><td>全部</td><td>T17</td></tr></tbody></table></div>
+<hr></div></details><details class="sec sec-l2" id="TICKETS.md-2"><summary><span class="sec-title">三、逐个 Ticket</span><span class="chev">▸</span></summary><div class="sec-body"></div></details><details class="sec sec-l3" id="TICKETS.md-3"><summary><span class="sec-title">T01 · 初始化 Supabase 项目与工程配置</span><span class="chev">▸</span></summary><div class="sec-body"><ul><li><strong>对应 PRD</strong>：F10（部署与 CI 的前置）</li><li><strong>前置</strong>：无</li><li><strong>目标</strong>：让本地工程连得上 Supabase，密钥只在环境变量里，Git 仓库干净。</li><li><strong>改动文件</strong>：<code>package.json</code>、<code>.env.example</code>、<code>.gitignore</code>、<code>src/lib/supabase.ts</code>、<code>supabase/</code> 目录骨架。</li><li><strong>实施要点</strong>：</li><li>安装 <code>@supabase/supabase-js</code>、<code>papaparse</code>、<code>xlsx</code>（xlsx 可先不装）。</li><li>按 <code>SPEC.md §7</code> 写 <code>.env.example</code>（只有变量名和占位值），<code>.env.local</code> 加入 <code>.gitignore</code>。</li><li><code>src/lib/supabase.ts</code> 只用 <code>VITE_SUPABASE_URL</code> 和 <code>VITE_SUPABASE_ANON_KEY</code>，绝不出现 service_role key。</li><li><strong>开工前你要准备的东西</strong>：</li></ul>
+<ol><li>去 supabase.com 注册 → New project（区域选 Singapore 或离你近的）→ 记下 <strong>Project URL</strong> 和 <strong>anon public key</strong>（在 Settings → API 里）。</li><li>去 platform.deepseek.com 注册并充值少量金额 → 创建 API Key。</li><li>这两个值先只填进本地 <code>.env.local</code>（Supabase）和 Supabase Edge Function Secrets（DeepSeek，到 T09 再填），不要发给我或写进文档。</li></ol>
+<ul><li><strong>验收点</strong>：</li><li><code>npm run build</code> 通过。</li><li><code>.env.example</code> 里有全部变量名，<code>.env.local</code> 不在 <code>git status</code> 里。</li><li>前端代码里搜不到 <code>service_role</code> 字样。</li></ul>
+<p><strong>给 Kimi Code 的提示词</strong></p>
+<div class="codewrap"><button class="copybtn" type="button">复制</button><pre><code>请先完整阅读当前工作区里的 PRD.md 和 SPEC.md（只读），然后实现 T01：初始化 Supabase 项目与工程配置。
+按 SPEC.md §2.2 安装 @supabase/supabase-js 和 papaparse；按 §7 写 .env.example（只含占位值）并把 .env.local 加入 .gitignore；按 §6.1 创建 src/lib/supabase.ts，只使用 VITE_SUPABASE_URL 与 VITE_SUPABASE_ANON_KEY，禁止出现 service_role key；建立 supabase/migrations 与 supabase/functions/ai-correct 目录骨架。
+约束：不换现有前端栈（Vite 6 / React 19 / TS strict / Tailwind v4）；不接任何额外 API；不做计划外功能；密钥不得进入前端代码或 Git。
+完成后跑 npm run build，并告诉我修改了哪些文件、构建是否通过。先不要提交 Git。</code></pre></div>
+<hr></div></details><details class="sec sec-l3" id="TICKETS.md-4"><summary><span class="sec-title">T02 · 建表、触发器与 RLS</span><span class="chev">▸</span></summary><div class="sec-body"><ul><li><strong>对应 PRD</strong>：F2 / F8 / F9</li><li><strong>前置</strong>：T01</li><li><strong>目标</strong>：Supabase 里有 7 张业务表和完整行级安全，用户数据天然隔离。</li><li><strong>改动文件</strong>：<code>supabase/migrations/0001_init.sql</code>。</li><li><strong>实施要点</strong>：</li><li>严格照 <code>SPEC.md §3.2</code> 建表、<code>§3.4</code> 建 RLS 策略，含 <code>handle_new_user</code> 与 <code>guard_role_change</code> 两个触发器。</li><li>所有表 <code>enable row level security</code>，不遗漏。</li><li>在文件顶部写注释说明这是阶段二初始 schema。</li><li><strong>验收点</strong>：</li><li>在 Supabase SQL Editor 执行该 migration 无报错。</li><li>Table Editor 里能看到 7 张表。</li><li>注册两个测试账号 A/B，各自插入一条 attempt，A 登录后查不到 B 的记录（RLS 生效）。</li><li>尝试把 A 自己的 <code>profiles.role</code> 改成 <code>admin</code>，被触发器拒绝。</li></ul>
+<p><strong>给 Kimi Code 的提示词</strong></p>
+<div class="codewrap"><button class="copybtn" type="button">复制</button><pre><code>请先阅读 SPEC.md §3（数据库设计）与 §3.4（RLS），然后实现 T02：建表、触发器与 RLS。
+在 supabase/migrations/0001_init.sql 中按 §3.2 逐字建表（7 张表、索引、约束），按 §3.4 启用 RLS 并创建全部策略，包含 handle_new_user 和 guard_role_change 两个触发器。不要遗漏任何一张表的 RLS。
+约束：不改动 SPEC.md 定义的表名和字段名；不写 mock 数据；不做计划外表。
+完成后告诉我 SQL 文件路径和你核对过的 RLS 策略清单。不要尝试连接我本地的 Supabase（我会自己在 Dashboard 执行）。</code></pre></div>
+<hr></div></details><details class="sec sec-l3" id="TICKETS.md-5"><summary><span class="sec-title">T03 · Supabase Client 与认证上下文</span><span class="chev">▸</span></summary><div class="sec-body"><ul><li><strong>对应 PRD</strong>：F1</li><li><strong>前置</strong>：T02</li><li><strong>目标</strong>：注册 / 登录 / 退出 / 刷新保持会话，前端拿到用户与角色。</li><li><strong>改动文件</strong>：<code>src/context/AuthContext.tsx</code>、<code>src/main.tsx</code>、<code>src/pages/Login.tsx</code>。</li><li><strong>实施要点</strong>：</li><li>用 <code>signUp</code> / <code>signInWithPassword</code> / <code>signOut</code> / <code>getSession</code> / <code>onAuthStateChange</code>。</li><li>登录后查一次 <code>profiles</code> 得到 <code>role</code>，缓存在 Context。</li><li>注册成功后提示「请查收验证邮件」或按 Supabase 项目设置处理（关闭邮箱验证时直接登录）。</li><li>登录页保留阶段一视觉，不重做 UI。</li><li><strong>验收点</strong>：</li><li>注册新账号 → 能登录 → 刷新页面仍是登录态 → 退出后需重新登录。</li><li>在 Supabase Table Editor 的 <code>profiles</code> 里能看到这个用户，<code>role=student</code>。</li><li>密码在数据库里不是明文（Supabase Auth 自动处理）。</li></ul>
+<p><strong>给 Kimi Code 的提示词</strong></p>
+<div class="codewrap"><button class="copybtn" type="button">复制</button><pre><code>请阅读 SPEC.md §4 与现有 src/pages/Login.tsx、src/context 结构，实现 T03：Supabase Client 与认证上下文。
+创建 src/context/AuthContext.tsx，用 Supabase Auth 实现 signUp / signInWithPassword / signOut / getSession / onAuthStateChange，登录后查询 profiles.role 并缓存；在 src/main.tsx 挂载 AuthProvider；改造 src/pages/Login.tsx 接入真实认证，保留阶段一视觉样式。
+约束：只用 anon key；禁止 service_role；不做手机号登录、不做第三方登录；错误提示用中文。
+完成后跑 npm run build，说明登录流程如何测试。</code></pre></div>
+<hr></div></details><details class="sec sec-l3" id="TICKETS.md-6"><summary><span class="sec-title">T04 · 路由守卫与角色</span><span class="chev">▸</span></summary><div class="sec-body"><ul><li><strong>对应 PRD</strong>：F1</li><li><strong>前置</strong>：T03</li><li><strong>目标</strong>：未登录访问练习页被拦截并跳回原页面；普通学员进不了后台。</li><li><strong>改动文件</strong>：<code>src/App.tsx</code>、<code>src/components/layout/RequireAuth.tsx</code>、<code>RequireAdmin.tsx</code>。</li><li><strong>实施要点</strong>：</li><li>按 <code>SPEC.md §4.3</code> 的权限表逐条设置守卫。</li><li>跳登录时带 <code>?next=原路径</code>，登录成功后跳回。</li><li>加载用户状态时显示 loading，不要闪一下登录页。</li><li><strong>验收点</strong>：</li><li>未登录直接访问 <code>/writing</code> → 跳到 <code>/login?next=%2Fwriting</code>；登录后回到写作页。</li><li>学员账号访问 <code>/admin</code> → 跳首页。</li><li>访客能看首页和题库介绍，但不能进练习。</li></ul>
+<p><strong>给 Kimi Code 的提示词</strong></p>
+<div class="codewrap"><button class="copybtn" type="button">复制</button><pre><code>请阅读 SPEC.md §4.3 权限表，实现 T04：路由守卫与角色。
+创建 RequireAuth.tsx 与 RequireAdmin.tsx，在 src/App.tsx 中按权限表包裹对应路由；未登录访问受限页跳转 /login?next=&lt;原路径&gt;，登录成功后回跳；学员访问 /admin 跳首页；会话加载期间显示 loading 态避免闪烁。
+约束：不改变现有路由路径和页面组件；不新增页面；角色只从 AuthContext 读取。
+完成后跑 npm run build，并列出你设置的路由权限表。</code></pre></div>
+<hr></div></details><details class="sec sec-l3" id="TICKETS.md-7"><summary><span class="sec-title">T05 · 题库数据层改造与筛选</span><span class="chev">▸</span></summary><div class="sec-body"><ul><li><strong>对应 PRD</strong>：F3</li><li><strong>前置</strong>：T04</li><li><strong>目标</strong>：题库列表从数据库读取，筛选可用；阶段一假数据退出主路径。</li><li><strong>改动文件</strong>：<code>src/lib/mappers.ts</code>、<code>src/data/listening.ts|reading.ts|writing.ts|speaking.ts</code>、<code>src/pages/Bank.tsx</code>。</li><li><strong>实施要点</strong>：</li><li>按 <code>SPEC.md §3.3</code> 在 <code>mappers.ts</code> 里做 <code>grp</code> ↔ <code>group</code> 等字段映射。</li><li><code>src/data/*.ts</code> 改为「从 Supabase 查询」的函数，保持原有导出签名，页面改动最小。</li><li>筛选（科目 / 题型 / 难度）在前端对查询结果过滤即可，不必写复杂 SQL。</li><li>空结果沿用阶段一 <code>EmptyState</code>。</li><li><strong>验收点</strong>：</li><li>在 Supabase 里手工插入 1 条 <code>question_sets</code> + 2 条 <code>questions</code>，学员端题库页能看到并进入练习。</li><li>三个筛选维度组合可用，空结果有提示。</li><li><code>src/data/*.ts</code> 中不再有写死的题目数组作为主数据源。</li></ul>
+<p><strong>给 Kimi Code 的提示词</strong></p>
+<div class="codewrap"><button class="copybtn" type="button">复制</button><pre><code>请阅读 SPEC.md §3.3 与 §6.2，实现 T05：题库数据层改造与筛选。
+创建 src/lib/mappers.ts 处理数据库行与前端类型的映射（重点 grp↔group）；把 src/data/listening.ts、reading.ts、writing.ts、speaking.ts 从静态假数据改为从 Supabase 查询的函数，保持原有导出签名；改造 src/pages/Bank.tsx 使用新数据源，保留现有筛选交互与 EmptyState。
+约束：页面组件不直接写 SQL；类型严格，禁止 any；保留阶段一视觉。
+完成后跑 npm run build，并说明我会怎样在 Supabase 里插入一条测试数据来验证。</code></pre></div>
+<hr></div></details><details class="sec sec-l3" id="TICKETS.md-8"><summary><span class="sec-title">T06 · 后台 CSV 导入</span><span class="chev">▸</span></summary><div class="sec-body"><ul><li><strong>对应 PRD</strong>：F3</li><li><strong>前置</strong>：T05</li><li><strong>目标</strong>：管理员上传 CSV → 字段映射预览 → 确认后批量入库。</li><li><strong>改动文件</strong>：<code>src/pages/Admin.tsx</code>、新增 <code>src/components/admin/ImportCsv.tsx</code>（可选拆分）。</li><li><strong>实施要点</strong>：</li><li>用 <code>papaparse</code> 解析；字段映射下拉：科目、题型、题干、选项、答案、解析、音频链接、难度、时长。</li><li>预览前几行，确认后按 <code>question_sets</code> + <code>questions</code> 结构插入。</li><li>每份 CSV 生成一个题集；题干/选项/答案做基本非空校验，错误行跳过并提示。</li><li>保持阶段一的拖拽上传视觉。</li><li><strong>验收点</strong>：</li><li>用一份 10 行自编题 CSV（可从阶段一 <code>src/data/*.ts</code> 导出）导入成功。</li><li>学员端题库能看到导入的题集，进入练习题目正确。</li><li>故意传一份缺字段的 CSV，有清晰错误提示，不产生脏数据。</li></ul>
+<p><strong>给 Kimi Code 的提示词</strong></p>
+<div class="codewrap"><button class="copybtn" type="button">复制</button><pre><code>请阅读 SPEC.md §3.2 题集/题目表结构与现有 src/pages/Admin.tsx，实现 T06：后台 CSV 导入。
+用 papaparse 解析 CSV，做字段映射预览（下拉选择列→系统字段）、前几行预览、确认后批量插入 question_sets 与 questions；做非空校验，错误行跳过并汇总提示；保留阶段一拖拽上传视觉。
+约束：只有管理员可用；不做真实 Excel 解析（用 CSV）；不做计划外的题目字段；数据只用我提供的自编题。
+完成后跑 npm run build，并给我一份 10 行 CSV 示例用于验收。</code></pre></div>
+<hr></div></details><details class="sec sec-l3" id="TICKETS.md-9"><summary><span class="sec-title">T07 · 听力/阅读判分改造</span><span class="chev">▸</span></summary><div class="sec-body"><ul><li><strong>对应 PRD</strong>：F4</li><li><strong>前置</strong>：T05</li><li><strong>目标</strong>：交卷后真实判分，结果写入 <code>attempts</code> 表。</li><li><strong>改动文件</strong>：<code>src/lib/score.ts</code>（改为通用判分）、<code>src/pages/Listening.tsx</code>、<code>Reading.tsx</code>。</li><li><strong>实施要点</strong>：</li><li>判分逻辑保持纯函数，输入 <code>questions + answers</code>，输出 <code>score / total / accuracy / wrong</code>。</li><li>交卷后先写 <code>attempts</code>，拿到 <code>attempt.id</code> 再跳结果页。</li><li>听力/阅读计时与答题卡沿用阶段一，不重写。</li><li><strong>验收点</strong>：</li><li>故意答错 2 题，得分和错题解析正确。</li><li>在 Supabase <code>attempts</code> 表里能看到这条记录，<code>user_id</code> 是当前用户。</li><li>刷新后记录仍在（来自数据库，不是 localStorage）。</li></ul>
+<p><strong>给 Kimi Code 的提示词</strong></p>
+<div class="codewrap"><button class="copybtn" type="button">复制</button><pre><code>请阅读 SPEC.md §3.2 attempts 表与现有 src/lib/score.ts、练习页，实现 T07：听力/阅读判分改造。
+把判分改为纯函数（输入题目与作答，输出分数/总数/正确率/错题列表）；交卷后写入 Supabase attempts 表，拿到记录 id 后跳转结果页；保留阶段一计时器、答题卡、交卷确认交互。
+约束：页面不直接拼 SQL，统一走数据层；禁止 any；不做新题型。
+完成后跑 npm run build，说明验收时该故意答错几题、在哪张表看记录。</code></pre></div>
+<hr></div></details><details class="sec sec-l3" id="TICKETS.md-10"><summary><span class="sec-title">T08 · 结果页改造</span><span class="chev">▸</span></summary><div class="sec-body"><ul><li><strong>对应 PRD</strong>：F4 / F2</li><li><strong>前置</strong>：T07</li><li><strong>目标</strong>：结果页从数据库读取 attempt，展示正确率与逐题解析。</li><li><strong>改动文件</strong>：<code>src/pages/Results.tsx</code>。</li><li><strong>实施要点</strong>：</li><li>按 URL 的 <code>attemptId</code> 从数据库读取；查不到时显示友好空态，不要白屏。</li><li>校验该记录属于当前用户（RLS 已兜底，前端再判一次）。</li><li>环形分数、错题解析卡片沿用阶段一组件。</li><li><strong>验收点</strong>：</li><li>T07 交卷后跳到结果页，分数与错题解析正确。</li><li>直接复制别人的 <code>attemptId</code> 访问 → 显示空态，看不到他人数据。</li><li>刷新结果页仍正常。</li></ul>
+<p><strong>给 Kimi Code 的提示词</strong></p>
+<div class="codewrap"><button class="copybtn" type="button">复制</button><pre><code>请阅读现有 src/pages/Results.tsx 与 SPEC.md §3.2，实现 T08：结果页改造。
+按 attemptId 从 Supabase 读取记录（不再读 localStorage），保留阶段一环形分数与错题解析组件；记录不存在或不属于当前用户时显示友好空态而非白屏。
+约束：不新增页面；不改路由；数据访问走数据层。
+完成后跑 npm run build，说明三种情况（正常/无记录/他人记录）分别显示什么。</code></pre></div>
+<hr></div></details><details class="sec sec-l3" id="TICKETS.md-11"><summary><span class="sec-title">T09 · ai-correct 骨架：鉴权与限流</span><span class="chev">▸</span></summary><div class="sec-body"><ul><li><strong>对应 PRD</strong>：F5 / F9</li><li><strong>前置</strong>：T03</li><li><strong>目标</strong>：Edge Function 能校验用户、拦截超额请求，密钥只在服务端。</li><li><strong>改动文件</strong>：<code>supabase/functions/ai-correct/index.ts</code>、Supabase Secrets 配置。</li><li><strong>实施要点</strong>：</li><li>严格按 <code>SPEC.md §5.1</code> 的执行顺序：JWT 校验 → 当日限次 → 月度预算 → 后续业务。</li><li>从环境变量读 <code>DAILY_LIMIT</code>、<code>MONTHLY_BUDGET_CNY</code>、<code>DEEPSEEK_API_KEY</code>，不写死。</li><li>此刻先返回「功能建设中」占位成功响应，用于验证闸门；真正的模型调用在 T10。</li><li>限次按 UTC+8 自然日计算。</li><li><strong>开工前你要准备的东西</strong>：在 Supabase Dashboard → Edge Functions → Secrets 里填入 DeepSeek API Key（名字 <code>DEEPSEEK_API_KEY</code>），以及 <code>DAILY_LIMIT=5</code>、<code>MONTHLY_BUDGET_CNY=100</code>。</li><li><strong>验收点</strong>：</li><li>不带 token 调用 → <code>401 unauthorized</code>。</li><li>带有效 token 连续调用 6 次 → 第 6 次返回 <code>limit_exceeded</code>。</li><li>前端代码与 <code>dist/</code> 里搜不到 DeepSeek 密钥。</li></ul>
+<p><strong>给 Kimi Code 的提示词</strong></p>
+<div class="codewrap"><button class="copybtn" type="button">复制</button><pre><code>请阅读 SPEC.md §5.1 与 §7.2，实现 T09：ai-correct 骨架。
+在 supabase/functions/ai-correct/index.ts 中实现：校验 Authorization Bearer token（用 supabase.auth.getUser）；按 UTC+8 当日查 ai_usage 计数，达到 DAILY_LIMIT 返回 limit_exceeded；查本月累计 cost_cny 达到 MONTHLY_BUDGET_CNY 返回 budget_exceeded；全部从 Deno.env 读取配置，不写死。此步先返回占位成功响应，模型调用留到下一个 Ticket。
+约束：所有错误返回 §5.1 的 {ok:false,error,message} 结构；密钥绝不下发前端；不调用外部模型。
+完成后告诉我如何本地调用这个函数做鉴权与限次测试。</code></pre></div>
+<hr></div></details><details class="sec sec-l3" id="TICKETS.md-12"><summary><span class="sec-title">T10 · DeepSeek 调用与写作批改</span><span class="chev">▸</span></summary><div class="sec-body"><ul><li><strong>对应 PRD</strong>：F5</li><li><strong>前置</strong>：T09</li><li><strong>目标</strong>：写作提交后拿到真实的分项评分报告，并落库。</li><li><strong>改动文件</strong>：<code>supabase/functions/ai-correct/index.ts</code>、<code>prompts.ts</code>、<code>src/lib/api.ts</code>。</li><li><strong>实施要点</strong>：</li><li>按 <code>SPEC.md §5.2</code> 调 DeepSeek：强制 <code>response_format: json_object</code>、<code>temperature 0.3</code>、<code>max_tokens 2000</code>。</li><li>按 <code>§5.3</code> 写 <code>BandReport</code> 结构校验与 prompt 模板（prompt 单独放 <code>prompts.ts</code>）。</li><li>成功后写 <code>writing_submissions.status=&#x27;done&#x27;</code> 和 <code>ai_usage</code>（token、成本、模型名）。</li><li>失败写 <code>status=&#x27;failed&#x27;</code>，返回 <code>upstream_error</code>。</li><li>前端 <code>src/lib/api.ts</code> 封装调用与错误码 → 中文提示。</li><li><strong>验收点</strong>：</li><li>在 Supabase 函数控制台用示例作文调用，30 秒内返回完整 JSON 报告。</li><li><code>writing_submissions</code> 与 <code>ai_usage</code> 各多一条记录，成本字段非 0。</li><li>故意传空内容 → 返回 <code>invalid_input</code> 友好提示。</li></ul>
+<p><strong>给 Kimi Code 的提示词</strong></p>
+<div class="codewrap"><button class="copybtn" type="button">复制</button><pre><code>请阅读 SPEC.md §5.2、§5.3，实现 T10：DeepSeek 调用与写作批改。
+在 ai-correct 中实现 kind=&#x27;writing&#x27; 分支：按 §5.2 用 fetch 调 DeepSeek（response_format json_object，模型从 DEEPSEEK_MODEL 读取）；prompt 模板单独放 prompts.ts；解析并校验 BandReport 结构（与 src/types/index.ts 一致）；成功后写 writing_submissions(status=done,report) 和 ai_usage(tokens_in/out,cost_cny,model)，失败写 status=failed 并返回 {ok:false,error:&#x27;upstream_error&#x27;}。创建 src/lib/api.ts 封装前端调用与中文错误映射。
+约束：密钥只在 Deno.env；超时 25 秒；不做口语分支（下一个 Ticket）；不加额外依赖。
+完成后跑 npm run build（前端部分），说明如何测试并核对用量记录。</code></pre></div>
+<hr></div></details><details class="sec sec-l3" id="TICKETS.md-13"><summary><span class="sec-title">T11 · 写作页改造</span><span class="chev">▸</span></summary><div class="sec-body"><ul><li><strong>对应 PRD</strong>：F5</li><li><strong>前置</strong>：T10</li><li><strong>目标</strong>：写作页提交走真实 API，报告入库并可在个人中心回看。</li><li><strong>改动文件</strong>：<code>src/pages/Writing.tsx</code>。</li><li><strong>实施要点</strong>：</li><li>提交调用 <code>src/lib/api.ts</code>，显示批改中状态（避免用户以为卡住）。</li><li>渲染真实 <code>BandReport</code>：四项评分条、优点、改进、句子升级卡（沿用阶段一组件）。</li><li>支持 <code>?submission=&lt;id&gt;</code> 深链回看历史报告。</li><li>大小作文切换与草稿保留沿用阶段一。</li><li><strong>验收点</strong>：</li><li>提交一篇作文 → 30 秒内出现真实报告。</li><li>刷新页面或带 <code>?submission=</code> 重新打开 → 报告仍在。</li><li>未登录访问 → 被 T04 的守卫拦截。</li></ul>
+<p><strong>给 Kimi Code 的提示词</strong></p>
+<div class="codewrap"><button class="copybtn" type="button">复制</button><pre><code>请阅读 SPEC.md §5.3 与现有 src/pages/Writing.tsx，实现 T11：写作页改造。
+提交改为调用 src/lib/api.ts 的批改接口，显示批改中 loading 态；用返回的 BandReport 渲染四项评分、优点、改进、句子升级（复用阶段一组件）；支持 ?submission=&lt;id&gt; 深链读取历史报告；保留 Task1/2 切换与草稿保留。
+约束：不在前端调用 DeepSeek；错误提示走 api.ts 统一映射；不加新页面。
+完成后跑 npm run build，说明批改中和失败态分别显示什么。</code></pre></div>
+<hr></div></details><details class="sec sec-l3" id="TICKETS.md-14"><summary><span class="sec-title">T12 · 口语批改</span><span class="chev">▸</span></summary><div class="sec-body"><ul><li><strong>对应 PRD</strong>：F6</li><li><strong>前置</strong>：T10</li><li><strong>目标</strong>：口语文本提交后返回四维真实反馈，与写作共用一套调用。</li><li><strong>改动文件</strong>：<code>supabase/functions/ai-correct/prompts.ts</code>、<code>index.ts</code>、<code>src/pages/Speaking.tsx</code>。</li><li><strong>实施要点</strong>：</li><li>在 <code>ai-correct</code> 增加 <code>kind=&#x27;speaking&#x27;</code> 分支，复用 T09/T10 的鉴权、限次、模型调用、落库逻辑。</li><li>按 <code>SPEC.md §5.3</code> 的 <code>SpeakingFeedback</code> 结构输出并校验。</li><li>口语页提交的是转写文本（真实录音仍按 PRD 非目标，沿用占位交互）。</li><li>计入同一个每日限次池。</li><li><strong>验收点</strong>：</li><li>提交一段口语文本 → 返回四维评分与建议。</li><li><code>speaking_submissions</code> 和 <code>ai_usage</code> 各多一条记录。</li><li>写作+口语合计第 6 次调用被限次拦截（共用配额）。</li></ul>
+<p><strong>给 Kimi Code 的提示词</strong></p>
+<div class="codewrap"><button class="copybtn" type="button">复制</button><pre><code>请阅读 SPEC.md §5.1/§5.3 与现有 src/pages/Speaking.tsx，实现 T12：口语批改。
+在 ai-correct 中新增 kind=&#x27;speaking&#x27; 分支，复用已有的鉴权/限次/预算/落库逻辑；新增口语 prompt 到 prompts.ts；按 SpeakingFeedback 结构校验输出并写 speaking_submissions；改造口语页提交走 src/lib/api.ts，保留阶段一模拟录音交互（不申请麦克风权限）。
+约束：写作与口语共用同一每日限次池；不做真实语音识别；不加新依赖。
+完成后跑 npm run build，说明口语反馈的字段和展示位置。</code></pre></div>
+<hr></div></details><details class="sec sec-l3" id="TICKETS.md-15"><summary><span class="sec-title">T13 · 个人中心与学习统计</span><span class="chev">▸</span></summary><div class="sec-body"><ul><li><strong>对应 PRD</strong>：F7 / F2</li><li><strong>前置</strong>：T07、T08、T11、T12</li><li><strong>目标</strong>：个人中心从数据库读数据，趋势图与薄弱项随做题更新。</li><li><strong>改动文件</strong>：<code>src/pages/Profile.tsx</code>、<code>src/lib/score.ts</code>（统计纯函数）。</li><li><strong>实施要点</strong>：</li><li>从 <code>attempts</code>、<code>writing_submissions</code>、<code>speaking_submissions</code> 聚合统计。</li><li>正确率趋势（近 14 天）、练习频次、薄弱题型按正确率排序。</li><li>保留阶段一图表视觉（SVG/CSS 手写，不引入图表库）。</li><li>移除个人中心对 localStorage 的依赖。</li><li><strong>验收点</strong>：</li><li>做完一套听力 → 个人中心记录数 +1，趋势图更新。</li><li>换设备登录同一账号 → 看到相同记录。</li><li>薄弱题型列表按正确率从低到高排序。</li></ul>
+<p><strong>给 Kimi Code 的提示词</strong></p>
+<div class="codewrap"><button class="copybtn" type="button">复制</button><pre><code>请阅读 SPEC.md §3.2 与现有 src/pages/Profile.tsx，实现 T13：个人中心与学习统计。
+把数据源从 localStorage 改为 Supabase：聚合 attempts、writing_submissions、speaking_submissions，展示近 14 天正确率趋势、练习频次、薄弱题型排序；统计逻辑放 src/lib/score.ts 作为纯函数；保留阶段一 SVG/CSS 图表视觉。
+约束：不引入图表库；每个用户只看自己数据；禁止 any。
+完成后跑 npm run build，说明哪些统计会随做题实时更新。</code></pre></div>
+<hr></div></details><details class="sec sec-l3" id="TICKETS.md-16"><summary><span class="sec-title">T14 · 后台管理页</span><span class="chev">▸</span></summary><div class="sec-body"><ul><li><strong>对应 PRD</strong>：F8</li><li><strong>前置</strong>：T06</li><li><strong>目标</strong>：管理员看用户列表、维护题库、看用量与估算成本。</li><li><strong>改动文件</strong>：<code>src/pages/Admin.tsx</code>。</li><li><strong>实施要点</strong>：</li><li>用户列表：从 <code>profiles</code> 读注册时间，联表统计练习/批改次数。</li><li>题库：列出题集与题目，支持删除（管理员权限，RLS 已限制）。</li><li>用量：<code>ai_usage</code> 汇总本月调用次数、token、估算成本；显示月度预算余量。</li><li>保留 T06 的 CSV 导入入口。</li><li><strong>验收点</strong>：</li><li>管理员登录 → 能看到全部用户和用量。</li><li>学员账号访问 <code>/admin</code> → 被守卫拦截（T04）。</li><li>删除一套题后，学员端题库不再显示。</li></ul>
+<p><strong>给 Kimi Code 的提示词</strong></p>
+<div class="codewrap"><button class="copybtn" type="button">复制</button><pre><code>请阅读 SPEC.md §3.2/§3.4 与现有 src/pages/Admin.tsx，实现 T14：后台管理页。
+从 Supabase 读取：profiles 用户列表（含各自练习/批改次数）、题集与题目列表（支持删除）、ai_usage 本月汇总（次数/token/估算成本/预算余量）；保留 T06 的 CSV 导入入口。
+约束：仅管理员可见（依赖 T04 守卫）；不写复杂报表；不做批量编辑；新增数据访问走数据层。
+完成后跑 npm run build，说明管理员与学员分别看到什么。</code></pre></div>
+<hr></div></details><details class="sec sec-l3" id="TICKETS.md-17"><summary><span class="sec-title">T15 · 统一错误处理</span><span class="chev">▸</span></summary><div class="sec-body"><ul><li><strong>对应 PRD</strong>：F9</li><li><strong>前置</strong>：T09–T14</li><li><strong>目标</strong>：所有失败都有中文友好提示，不出现白屏或英文报错。</li><li><strong>改动文件</strong>：<code>src/lib/api.ts</code>、各页面的错误分支、<code>src/components/ui/</code>（如有 Toast）。</li><li><strong>实施要点</strong>：</li><li>把 <code>unauthorized / limit_exceeded / budget_exceeded / upstream_error / invalid_input</code> 全部映射为中文提示。</li><li>网络失败、超时、数据库错误统一兜底。</li><li>所有数据库/API 调用都有 loading 与失败态。</li><li><strong>验收点</strong>：</li><li>断网后提交作文 → 显示友好提示，页面不崩。</li><li>超过每日限次 → 提示「今日批改次数已用完，明天再来」。</li><li>全站随手点一遍，没有英文原始报错或白屏。</li></ul>
+<p><strong>给 Kimi Code 的提示词</strong></p>
+<div class="codewrap"><button class="copybtn" type="button">复制</button><pre><code>请阅读 SPEC.md §5.1/§11 与现有 src/lib/api.ts，实现 T15：统一错误处理。
+把全部错误码映射为中文友好提示（含 unauthorized/limit_exceeded/budget_exceeded/upstream_error/invalid_input），网络失败与超时统一兜底；检查所有涉及数据库/API 的页面，确保有 loading 与失败态，不出现白屏或英文原始报错。
+约束：错误文案集中在 api.ts，不在组件里散落硬编码；不加新功能。
+完成后跑 npm run build，列出你补过错误态的页面清单。</code></pre></div>
+<hr></div></details><details class="sec sec-l3" id="TICKETS.md-18"><summary><span class="sec-title">T16 · CI 与部署</span><span class="chev">▸</span></summary><div class="sec-body"><ul><li><strong>对应 PRD</strong>：F10</li><li><strong>前置</strong>：T15</li><li><strong>目标</strong>：push 自动跑类型检查与构建，线上可访问且刷新子路由不 404。</li><li><strong>改动文件</strong>：<code>.github/workflows/ci.yml</code>、<code>vercel.json</code>。</li><li><strong>实施要点</strong>：</li><li>GitHub Actions：checkout → setup-node(20+) → <code>npm ci</code> → <code>npm run build</code>。</li><li>Vercel 导入仓库，构建命令 <code>npm run build</code>，输出 <code>dist</code>。</li><li><code>vercel.json</code> 配 SPA 回退。</li><li>Edge Function 用 <code>supabase functions deploy ai-correct</code> 单独部署。</li><li><strong>验收点</strong>：</li><li>push 到 GitHub → CI 全绿。</li><li>Vercel 线上能注册登录、能练习。</li><li>线上直接访问 <code>/profile</code> 或刷新子路由 → 不 404。</li></ul>
+<p><strong>给 Kimi Code 的提示词</strong></p>
+<div class="codewrap"><button class="copybtn" type="button">复制</button><pre><code>请阅读 SPEC.md §9，实现 T16：CI 与部署配置。
+创建 .github/workflows/ci.yml（push/PR 到 main 时跑 npm ci 与 npm run build，Node 20+）；创建 vercel.json 配置 SPA 回退；给出 Vercel 部署与 supabase functions deploy ai-correct 的操作说明（不需要你真的执行部署）。
+约束：CI 只跑构建与类型检查，不接额外服务；不把任何密钥写进 workflow 文件。
+完成后跑 npm run build，并把部署步骤写成一段我能照着点的内容。</code></pre></div>
+<hr></div></details><details class="sec sec-l3" id="TICKETS.md-19"><summary><span class="sec-title">T17 · 多端回归与冒烟测试</span><span class="chev">▸</span></summary><div class="sec-body"><ul><li><strong>对应 PRD</strong>：非功能需求</li><li><strong>前置</strong>：T16</li><li><strong>目标</strong>：电脑与平板两端跑通完整闭环，无横向溢出。</li><li><strong>改动文件</strong>：冒烟测试脚本、<code>src/</code> 中发现的适配问题修复。</li><li><strong>实施要点</strong>：</li><li>沿用阶段一无头 Chrome 冒烟脚本，补上登录后的流程（做题 → 结果 → 批改 → 个人中心）。</li><li>在 375 / 768 / 1024 / 1280 / 1440 宽度逐页检查 <code>scrollWidth === clientWidth</code>。</li><li>触屏目标 ≥ 44px；iPad 输入框字号 <code>text-base</code> 防自动放大。</li><li><strong>验收点</strong>：</li><li>电脑和平板都能完成「登录 → 练习 → 批改 → 看统计」闭环。</li><li>各宽度无横向滚动条、无文字溢出。</li><li>冒烟测试全绿，无 console.error。</li></ul>
+<p><strong>给 Kimi Code 的提示词</strong></p>
+<div class="codewrap"><button class="copybtn" type="button">复制</button><pre><code>请阅读 SPEC.md §6（非功能需求在 PRD.md §6）与阶段一遗留的冒烟测试脚本，实现 T17：多端回归与冒烟测试。
+把冒烟脚本扩展到登录后的完整流程；在 375/768/1024/1280/1440 宽度逐页检测横向溢出（scrollWidth === clientWidth）；修复发现的适配问题（触屏目标≥44px、输入框 text-base、表格 overflow-x-auto）。
+约束：不引入新测试框架；不改视觉风格；修复要最小化。
+完成后跑冒烟测试与 npm run build，报告通过率和修复的问题。</code></pre></div>
+<hr></div></details><details class="sec sec-l3" id="TICKETS.md-20"><summary><span class="sec-title">T18 · 端到端总验收</span><span class="chev">▸</span></summary><div class="sec-body"><ul><li><strong>对应 PRD</strong>：F1–F10 全部</li><li><strong>前置</strong>：T17</li><li><strong>目标</strong>：按 PRD 的验收标准逐条确认，项目达到「真实产品」状态。</li><li><strong>改动文件</strong>：无（只验收与必要修补）。</li><li><strong>验收点</strong>（逐条对照 PRD §5）：</li><li>F1 注册登录、刷新保持、退出、未登录拦截 —— 通过。</li><li>F2 电脑做题平板可见、A 看不到 B —— 通过。</li><li>F3 导入 10 行 CSV，学员端可筛到并练习 —— 通过。</li><li>F4 答错 2 题得分与解析正确、记录入库 —— 通过。</li><li>F5 作文 30 秒内返回结构化报告、未登录被拒 —— 通过。</li><li>F6 口语返回四维反馈、计入限次 —— 通过。</li><li>F7 做题后趋势图与薄弱项更新 —— 通过。</li><li>F8 管理员看全量、学员访问后台被拒 —— 通过。</li><li>F9 前后端都搜不到密钥、超限有友好提示 —— 通过。</li><li>F10 CI 全绿、线上可访问、子路由不 404 —— 通过。</li><li><strong>收尾</strong>：把最终的环境变量清单、部署地址、管理员邮箱、月度成本记入项目文档。</li></ul>
+<p><strong>给 Kimi Code 的提示词</strong></p>
+<div class="codewrap"><button class="copybtn" type="button">复制</button><pre><code>请阅读 PRD.md §5 的 F1–F10 验收标准与 SPEC.md §12，执行 T18：端到端总验收。
+逐条核对 F1–F10 的验收点，做只读检查与必要的最小修补；输出一份验收报告，标明每条是通过还是有问题，有问题的给出具体原因；最后整理环境变量清单、部署地址、管理员邮箱、当前月度成本估算。
+约束：不要大改代码；只修补阻断验收的问题；不要引入计划外功能。</code></pre></div>
+<hr></div></details><details class="sec sec-l2" id="TICKETS.md-21"><summary><span class="sec-title">四、执行纪律（给自己看的）</span><span class="chev">▸</span></summary><div class="sec-body"><ol><li><strong>一次一个 Ticket</strong>。做完、验完、勾掉，再开下一个。</li><li><strong>每个 Ticket 结束都跑 <code>npm run build</code></strong>，不要攒到最后一起查。</li><li><strong>遇到 Kimi Code 报错，先把报错原文发给我</strong>，不要自己乱改配置——之前 Kimi 模型那次就是这么查出来的。</li><li><strong>密钥类操作</strong>（Supabase Secrets、DeepSeek Key）你自己来做，不要交给 AI 写进代码。</li><li><strong>不要发散</strong>：中途冒出来的新想法记在备忘录里，等 T18 之后再考虑。</li></ol>
+<hr>
+<p>*上游：SPEC.md · 下一步：从 T01 开始，先准备 Supabase 项目和 DeepSeek Key。*</p></div></details></div></div><div class="toast" id="toast">已复制</div><script>function expandAll(f,o){document.querySelector('[data-doc="'+f+'"]').querySelectorAll('details.sec').forEach(function(d){d.open=o;});}function show(f){document.querySelectorAll('.doc').forEach(function(d){d.classList.toggle('show',d.dataset.doc===f);});document.querySelectorAll('.tab').forEach(function(b){b.classList.toggle('active',b.dataset.t===f);});window.scrollTo({top:0,behavior:'smooth'});}document.querySelectorAll('.tab').forEach(function(b){b.addEventListener('click',function(){show(b.dataset.t);});});document.addEventListener('click',function(e){var b=e.target.closest('.copybtn');if(!b)return;var c=b.parentElement.querySelector('code').innerText;navigator.clipboard.writeText(c).then(function(){var t=document.getElementById('toast');t.classList.add('show');setTimeout(function(){t.classList.remove('show');},1500);});});show('PRD.md');</script></body></html>

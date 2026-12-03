@@ -1,0 +1,179 @@
+import { useCallback, useRef, useState } from 'react'
+import { useNavigate, useParams } from 'react-router-dom'
+import { BookOpen, ListChecks } from 'lucide-react'
+import { readingById } from '../data/reading'
+import { useAppState } from '../context/AppStateContext'
+import { buildAttemptRecord } from '../lib/score'
+import { useCountdown } from '../hooks/useCountdown'
+import { PageHeader } from '../components/layout/PageHeader'
+import { CountdownTimer } from '../components/practice/CountdownTimer'
+import { QuestionForm } from '../components/practice/QuestionForm'
+import { AnswerSheet } from '../components/practice/AnswerSheet'
+import { SubmitBar } from '../components/practice/SubmitBar'
+import { Badge } from '../components/ui/Badge'
+import { Button } from '../components/ui/Button'
+import { Card } from '../components/ui/Card'
+import { Modal } from '../components/ui/Modal'
+import { Tabs } from '../components/ui/Tabs'
+import { NotFoundPage } from './NotFoundPage'
+import { cn } from '../lib/cn'
+
+const answeredValue = (value: string | string[] | undefined) =>
+  Array.isArray(value) ? value.length > 0 : Boolean(value && value.trim())
+
+type MobileView = 'passage' | 'questions'
+
+export function ReadingPage() {
+  const { setId = '' } = useParams()
+  const set = readingById[setId]
+  const navigate = useNavigate()
+  const { addAttempt } = useAppState()
+
+  const [answers, setAnswers] = useState<Record<string, string | string[]>>({})
+  const [confirmOpen, setConfirmOpen] = useState(false)
+  const [view, setView] = useState<MobileView>('passage')
+  const submittedRef = useRef(false)
+  const startedAtRef = useRef(Date.now())
+
+  const totalSeconds = (set?.durationMin ?? 20) * 60
+
+  const submit = useCallback(() => {
+    if (!set || submittedRef.current) return
+    submittedRef.current = true
+    const durationSec = Math.min(
+      totalSeconds,
+      Math.max(1, Math.round((Date.now() - startedAtRef.current) / 1000)),
+    )
+    const attempt = buildAttemptRecord(set, answers, durationSec)
+    addAttempt(attempt)
+    navigate(`/results/${attempt.id}`)
+  }, [set, answers, totalSeconds, addAttempt, navigate])
+
+  const countdown = useCountdown(totalSeconds, { autoStart: true, onComplete: submit })
+
+  if (!set) return <NotFoundPage />
+
+  const answeredCount = set.questions.filter((question) => answeredValue(answers[question.id])).length
+  const remaining = set.questions.length - answeredCount
+
+  const handleChange = (questionId: string, value: string | string[]) => {
+    setAnswers((prev) => ({ ...prev, [questionId]: value }))
+  }
+
+  const requestSubmit = () => {
+    if (remaining > 0) {
+      setConfirmOpen(true)
+      return
+    }
+    submit()
+  }
+
+  return (
+    <div className="pb-24 lg:pb-0">
+      <PageHeader
+        backTo="/bank/reading"
+        backLabel="返回阅读题库"
+        eyebrow="Reading Practice"
+        title={set.title}
+        description={set.description}
+        actions={
+          <div className="flex items-center gap-2">
+            <CountdownTimer
+              remaining={countdown.remaining}
+              running={countdown.running}
+              urgent={countdown.isUrgent}
+              onToggle={countdown.toggle}
+            />
+            <Button className="hidden lg:inline-flex" onClick={requestSubmit}>
+              交卷
+            </Button>
+          </div>
+        }
+      />
+
+      <div className="mb-4 flex flex-wrap items-center gap-2">
+        <Badge tone="emerald">{set.typeLabel}</Badge>
+        <Badge tone="neutral">
+          <ListChecks size={12} />
+          {set.questions.length} 题
+        </Badge>
+        <Badge tone="neutral">{set.durationMin} 分钟</Badge>
+        <span className="ml-auto inline-flex items-center gap-1 text-xs text-ink-muted">
+          <BookOpen size={13} />
+          阅读文章与题目同屏或切换，适配平板
+        </span>
+      </div>
+
+      <div className="mb-4 lg:hidden">
+        <Tabs
+          fullWidth
+          value={view}
+          onChange={setView}
+          items={[
+            { value: 'passage', label: '阅读文章' },
+            { value: 'questions', label: `题目（${answeredCount}/${set.questions.length}）` },
+          ]}
+        />
+      </div>
+
+      <div className="grid items-start gap-6 lg:grid-cols-2">
+        <Card
+          className={cn(
+            'overflow-hidden lg:sticky lg:top-24 lg:flex lg:max-h-[calc(100dvh-7rem)] lg:flex-col',
+            view === 'questions' && 'hidden lg:flex',
+          )}
+        >
+          <div className="shrink-0 border-b border-line bg-slate-50/60 px-5 py-4">
+            <p className="text-xs font-semibold uppercase tracking-[0.16em] text-emerald-600">Reading Passage</p>
+            <h2 className="mt-1 text-lg font-semibold leading-snug text-ink">{set.passage?.title ?? set.title}</h2>
+            <p className="mt-1 text-xs text-ink-muted">建议先通读文章，再带着题目定位答案。</p>
+          </div>
+          <div className="space-y-5 overflow-y-auto p-5">
+            {set.passage?.paragraphs.map((paragraph) => (
+              <section key={paragraph.id}>
+                <h3 className="text-sm font-semibold text-ink">{paragraph.heading}</h3>
+                <p className="mt-1.5 text-[15px] leading-7 text-ink-soft">{paragraph.text}</p>
+              </section>
+            ))}
+          </div>
+        </Card>
+
+        <div className={cn('min-w-0 space-y-5', view === 'passage' && 'hidden lg:block')}>
+          <QuestionForm questions={set.questions} answers={answers} onChange={handleChange} />
+          <AnswerSheet questions={set.questions} answers={answers} />
+          <SubmitBar answered={answeredCount} total={set.questions.length} onSubmit={requestSubmit} className="hidden lg:block" />
+        </div>
+      </div>
+
+      <div className="fixed inset-x-0 bottom-0 z-30 border-t border-line bg-white/95 px-4 pb-[calc(0.75rem+env(safe-area-inset-bottom,0px))] pt-3 shadow-[0_-8px_24px_-16px_rgba(15,23,42,0.25)] backdrop-blur lg:hidden">
+        <div className="mx-auto flex max-w-[1280px] items-center gap-3">
+          <div className="text-sm text-ink-soft">
+            已答 <span className="font-semibold tabular text-ink">{answeredCount}</span> / {set.questions.length}
+          </div>
+          <Button className="ml-auto" onClick={requestSubmit}>
+            交卷
+          </Button>
+        </div>
+      </div>
+
+      <Modal
+        open={confirmOpen}
+        onClose={() => setConfirmOpen(false)}
+        title="还有题目未作答"
+        description={`当前还有 ${remaining} 道题未作答，交卷后将无法修改答案。`}
+        footer={
+          <>
+            <Button variant="secondary" onClick={() => setConfirmOpen(false)}>
+              继续检查
+            </Button>
+            <Button onClick={submit}>仍然交卷</Button>
+          </>
+        }
+      >
+        <p className="rounded-xl bg-warn-soft px-3 py-2.5 text-sm text-amber-700">
+          未作答的题目会按错误计入成绩，但仍可在结果页查看正确答案与解析。
+        </p>
+      </Modal>
+    </div>
+  )
+}

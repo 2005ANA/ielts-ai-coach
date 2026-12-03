@@ -1,0 +1,164 @@
+export type SubjectId = 'listening' | 'reading' | 'writing' | 'speaking'
+export type Difficulty = 'easy' | 'medium' | 'hard'
+export type SubjectColor = 'blue' | 'emerald' | 'amber' | 'violet'
+export type QuestionType = 'single' | 'multiple' | 'fill' | 'tfng'
+
+export interface SubjectMeta {
+  id: SubjectId
+  name: string
+  nameEn: string
+  tagline: string
+  description: string
+  color: SubjectColor
+  setCount: number
+  durationLabel: string
+}
+
+export interface QuestionOption {
+  label: string
+  text: string
+}
+
+export interface Question {
+  id: string
+  index: number
+  group?: string
+  groupHint?: string
+  type: QuestionType
+  stem: string
+  options?: QuestionOption[]
+  answer: string | string[]
+  explanation: string
+  tag: string
+}
+
+export interface QuestionSet {
+  id: string
+  subject: 'listening' | 'reading'
+  title: string
+  titleEn: string
+  typeLabel: string
+  difficulty: Difficulty
+  durationMin: number
+  description: string
+  audio?: {
+    durationSec: number
+    sections: { label: string; startSec: number }[]
+  }
+  passage?: {
+    title: string
+    paragraphs: { id: string; heading: string; text: string }[]
+  }
+  questions: Question[]
+}
+
+export interface WritingTaskPrompt {
+  id: string
+  task: 'task1' | 'task2'
+  title: string
+  prompt: string
+  chartHint?: string
+  minWords: number
+  durationMin: number
+}
+
+export interface BandCriterion {
+  key: 'task' | 'coherence' | 'lexical' | 'grammar'
+  label: string
+  band: number
+  comment: string
+}
+
+export interface BandReport {
+  overall: number
+  criteria: BandCriterion[]
+  summary: string
+  strengths: string[]
+  improvements: { quote: string; suggestion: string }[]
+  upgradedSentences: { before: string; after: string; reason: string }[]
+}
+
+export interface WritingSubmission {
+  id: string
+  promptId: string
+  task: 'task1' | 'task2'
+  promptTitle: string
+  essay: string
+  wordCount: number
+  report: BandReport
+  submittedAt: string
+}
+
+export interface SpeakingFeedback {
+  overall: number
+  fluency: number
+  lexical: number
+  grammar: number
+  pronunciation: number
+  transcript: string
+  highlights: string[]
+  improvements: string[]
+}
+
+export interface SpeakingTopic {
+  id: string
+  part: 1 | 2 | 3
+  title: string
+  titleEn: string
+  cueCard?: string[]
+  questions: string[]
+  prepSec: number
+  speakSec: number
+  feedback: SpeakingFeedback
+}
+
+export interface SpeakingAttempt {
+  id: string
+  topicId: string
+  topicTitle: string
+  part: 1 | 2 | 3
+  durationSec: number
+  feedback: SpeakingFeedback
+  createdAt: string
+}
+
+export interface WrongAnswer {
+  questionId: string
+  index: number
+  stem: string
+  yourAnswer: string
+  answer: string
+  explanation: string
+  tag: string
+}
+
+export interface AttemptRecord {
+  id: string
+  subject: 'listening' | 'reading'
+  setId: string
+  title: string
+  score: number
+  total: number
+  accuracy: number
+  band: number
+  durationSec: number
+  finishedAt: string
+  answers: Record<string, string | string[]>
+  wrong: WrongAnswer[]
+}
+
+export interface UserProfile {
+  name: string
+  email: string
+  targetBand: number
+  joinedAt: string
+}
+
+export interface ImportRow {
+  id: string
+  subject: SubjectId
+  type: string
+  title: string
+  difficulty: Difficulty
+  status: 'ready' | 'draft'
+}
