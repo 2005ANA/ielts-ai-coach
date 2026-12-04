@@ -1,8 +1,7 @@
 import type { ImportRow } from '../types'
+import type { ImportTarget } from './import'
 
-export const csvColumns = ['科目', '题型', '题干', '选项 A', '选项 B', '选项 C', '选项 D', '答案', '解析', '音频链接']
-
-export const fieldTargets = [
+export const fieldTargets: { value: ImportTarget; label: string }[] = [
   { value: 'subject', label: '科目' },
   { value: 'type', label: '题型' },
   { value: 'stem', label: '题干' },
@@ -10,17 +9,22 @@ export const fieldTargets = [
   { value: 'answer', label: '答案' },
   { value: 'explanation', label: '解析' },
   { value: 'audio', label: '音频链接' },
+  { value: 'difficulty', label: '难度' },
+  { value: 'duration', label: '时长（分钟）' },
   { value: 'ignore', label: '忽略此列' },
 ]
 
-export const sampleMapping = ['subject', 'type', 'stem', 'options', 'options', 'options', 'options', 'answer', 'explanation', 'audio']
-
-export const previewRows = [
-  ['listening', '填空', 'The flat is located on ____ Street.', '', '', '', '', 'Mill', '街道名，注意首字母大写', 'audio/l1.mp3'],
-  ['reading', '判断', 'Urban farms always improve local diets.', '', '', '', '', 'FALSE', '末段提出质疑', ''],
-  ['reading', '单选', 'What is the main concern in the final paragraph?', 'Technology is expensive', 'Benefits may not reach those in need', 'Food quality is poor', 'Cities lack farmers', 'B', '末段强调受益群体', ''],
-  ['listening', '单选', 'What is included in the rent?', 'Internet and water', 'Electricity', 'Cleaning', 'Parking', 'A', 'water 与 internet included', 'audio/l1.mp3'],
-]
+export const sampleCsvContent = `科目,题型,题干,选项 A,选项 B,选项 C,选项 D,答案,解析,音频链接,难度,时长
+听力,填空,The library opens at ___ a.m. on weekdays.,,,,,8,原文提到 weekdays 从 8 点开始.,audio/l1.mp3,基础,10
+听力,填空,Students can borrow up to ___ books at a time.,,,,,6,借阅上限为 6 本.,audio/l1.mp3,基础,10
+听力,单选,What is included in the rent?,Internet and water,Electricity,Cleaning,Parking,A,租金包含网络与水费.,audio/l1.mp3,进阶,10
+听力,单选,Where is the meeting held?,Student Union,Main Hall,Library,Cafe,B,会议地点为主楼大厅.,audio/l1.mp3,进阶,10
+听力,多选,Which TWO facilities are free for students?,Gym,Swimming pool,Library,Tennis court,"A,C",健身房与图书馆免费开放.,audio/l1.mp3,挑战,10
+听力,填空,The flat is located on ___ Street.,,,,,Mill,街道名为 Mill Street.,audio/l1.mp3,基础,10
+听力,单选,When does the museum close on Sundays?,5 p.m.,6 p.m.,7 p.m.,8 p.m.,A,周日闭馆时间为下午 5 点.,audio/l1.mp3,进阶,10
+听力,多选,Which TWO items should visitors bring?,Passport,Water,Ticket,Umbrella,"B,C",建议携带水与门票.,audio/l1.mp3,挑战,10
+听力,填空,The tour lasts approximately ___ minutes.,,,,,45,导览全程约 45 分钟.,audio/l1.mp3,进阶,10
+听力,单选,What is the main topic of the talk?,Library services,Campus history,Exam preparation,Student housing,B,讲座主题为校园历史.,audio/l1.mp3,基础,10`
 
 export const managedQuestions: ImportRow[] = [
   { id: 'q-1', subject: 'listening', type: 'Section 1 · 填空', title: 'Riverside 公寓租房咨询', difficulty: 'easy', status: 'ready' },

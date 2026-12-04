@@ -1,17 +1,30 @@
-import { useRef, useState, type ChangeEvent, type DragEvent } from 'react'
+import { useMemo, useRef, useState, type ChangeEvent, type DragEvent } from 'react'
 import {
-  ArrowRight,
+  AlertCircle,
   CheckCircle2,
   Database,
+  Download,
   FileSpreadsheet,
   FileUp,
   Layers,
+  Loader2,
   ShieldCheck,
   UploadCloud,
 } from 'lucide-react'
 import type { ImportRow } from '../types'
-import { csvColumns, fieldTargets, managedQuestions, previewRows, sampleMapping } from '../data/admin'
+import { fieldTargets, managedQuestions, sampleCsvContent } from '../data/admin'
+import {
+  autoMapColumns,
+  importQuestionSet,
+  missingRequiredTargets,
+  parseCsvFile,
+  previewImport,
+  type ColumnMapping,
+  type ImportResult,
+  type ImportTarget,
+} from '../data/import'
 import { subjectMap } from '../data/subjects'
+import { useAuth } from '../context/AuthContext'
 import { difficultyMeta } from '../lib/subjectStyle'
 import { cn } from '../lib/cn'
 import { PageHeader } from '../components/layout/PageHeader'
@@ -19,43 +32,152 @@ import { Badge } from '../components/ui/Badge'
 import { Button } from '../components/ui/Button'
 import { Card } from '../components/ui/Card'
 
+const targetLabel = (target: ImportTarget): string =>
+  fieldTargets.find((item) => item.value === target)?.label ?? target
+
+const answerText = (answer: string | string[]): string =>
+  Array.isArray(answer) ? answer.join(' / ') : answer
+
+const questionTypeLabels = {
+  single: '单选',
+  multiple: '多选',
+  fill: '填空',
+} as const
+
 export function AdminPage() {
+  const { user } = useAuth()
   const [fileName, setFileName] = useState('')
   const [dragging, setDragging] = useState(false)
-  const [mapping, setMapping] = useState<string[]>(sampleMapping)
-  const [importedCount, setImportedCount] = useState(0)
+  const [columns, setColumns] = useState<string[]>([])
+  const [rows, setRows] = useState<string[][]>([])
+  const [mapping, setMapping] = useState<ColumnMapping>([])
+  const [parsing, setParsing] = useState(false)
+  const [importing, setImporting] = useState(false)
+  const [parseError, setParseError] = useState<string | null>(null)
+  const [importError, setImportError] = useState<string | null>(null)
+  const [result, setResult] = useState<ImportResult | null>(null)
   const inputRef = useRef<HTMLInputElement>(null)
 
-  const handleFile = (file?: File) => {
+  const handleFile = async (file?: File) => {
     if (!file) return
+
+    if (!file.name.toLowerCase().endsWith('.csv')) {
+      setParseError('目前只支持 CSV 文件，请先把 Excel 另存为 CSV')
+      return
+    }
+
     setFileName(file.name)
-    setImportedCount(0)
+    setParsing(true)
+    setParseError(null)
+    setImportError(null)
+    setResult(null)
+    setColumns([])
+    setRows([])
+    setMapping([])
+
+    try {
+      const parsed = await parseCsvFile(file)
+      setColumns(parsed.columns)
+      setRows(parsed.rows)
+      setMapping(autoMapColumns(parsed.columns))
+    } catch (error) {
+      setFileName('')
+      setParseError(error instanceof Error ? error.message : 'CSV 解析失败，请检查文件格式')
+    } finally {
+      setParsing(false)
+    }
   }
 
   const handleInput = (event: ChangeEvent<HTMLInputElement>) => {
-    handleFile(event.target.files?.[0])
+    void handleFile(event.target.files?.[0])
+    event.target.value = ''
   }
 
   const handleDrop = (event: DragEvent<HTMLDivElement>) => {
     event.preventDefault()
     setDragging(false)
-    handleFile(event.dataTransfer.files?.[0])
+    void handleFile(event.dataTransfer.files?.[0])
   }
 
-  const runImport = () => {
-    if (!fileName) return
-    setImportedCount(previewRows.length)
+  const missingFields = useMemo(
+    () => (columns.length > 0 ? missingRequiredTargets(mapping) : []),
+    [columns.length, mapping],
+  )
+
+  const duplicateFields = useMemo(() => {
+    const seen = new Set<ImportTarget>()
+    const duplicates = new Set<string>()
+    for (const target of mapping) {
+      if (target === 'ignore' || target === 'options') continue
+      if (seen.has(target)) duplicates.add(targetLabel(target))
+      seen.add(target)
+    }
+    return [...duplicates]
+  }, [mapping])
+
+  const preview = useMemo(
+    () => (rows.length > 0 ? previewImport(rows, mapping) : { rows: [], errors: [] }),
+    [rows, mapping],
+  )
+
+  const canImport =
+    Boolean(user) &&
+    columns.length > 0 &&
+    !parsing &&
+    !importing &&
+    parseError === null &&
+    missingFields.length === 0 &&
+    preview.rows.length > 0
+
+  const downloadSample = () => {
+    const blob = new Blob([`\uFEFF${sampleCsvContent}`], {
+      type: 'text/csv;charset=utf-8',
+    })
+    const url = URL.createObjectURL(blob)
+    const anchor = document.createElement('a')
+    anchor.href = url
+    anchor.download = 't06-sample.csv'
+    anchor.click()
+    URL.revokeObjectURL(url)
+  }
+
+  const handleImport = async () => {
+    if (!user) {
+      setImportError('请先以管理员身份登录后再导入')
+      return
+    }
+    if (!window.confirm(`将导入 ${preview.rows.length} 道题并创建一个题集，确认继续？`)) {
+      return
+    }
+
+    setImporting(true)
+    setImportError(null)
+    setResult(null)
+
+    try {
+      const imported = await importQuestionSet({
+        fileName,
+        rows,
+        mapping,
+        userId: user.id,
+      })
+      setResult(imported)
+    } catch (error) {
+      setImportError(error instanceof Error ? error.message : '导入失败，请稍后重试')
+    } finally {
+      setImporting(false)
+    }
   }
 
   return (
     <div>
       <PageHeader
         eyebrow="Admin"
-        title="题库管理演示"
-        description="模拟 CSV 上传、字段映射与导入预览，用于展示后台流程。阶段一不会解析文件，也不会写入任何数据库。"
+        title="题库管理"
+        description="上传 CSV、映射字段并预览，确认后批量写入 Supabase 题库。"
         backTo="/"
         backLabel="返回首页"
-        actions={<Badge tone="neutral">仅界面演示 · 无后端</Badge>}
+        actions={<Badge tone="neutral">仅管理员 · 写入数据库</Badge>}
       />
 
       <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_320px]">
@@ -67,14 +189,16 @@ export function AdminPage() {
               </span>
               <div>
                 <h2 className="text-base font-semibold text-ink">上传题目文件</h2>
-                <p className="text-xs text-ink-muted">支持 CSV / XLSX 的交互演示，实际不会读取文件内容。</p>
+                <p className="text-xs text-ink-muted">支持 CSV，单文件不超过 5 MB；Excel 请先另存为 CSV。</p>
               </div>
             </div>
 
             <div
               role="button"
               tabIndex={0}
-              onClick={() => inputRef.current?.click()}
+              onClick={() => {
+                if (!parsing) inputRef.current?.click()
+              }}
               onKeyDown={(event) => {
                 if (event.key === 'Enter' || event.key === ' ') inputRef.current?.click()
               }}
@@ -92,12 +216,16 @@ export function AdminPage() {
               )}
             >
               <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-white text-brand shadow-card">
-                <FileUp size={22} />
+                {parsing ? <Loader2 size={22} className="animate-spin" /> : <FileUp size={22} />}
               </span>
               <p className="mt-3 text-sm font-medium text-ink">
-                {dragging ? '松开以选择文件' : '拖拽文件到这里，或点击选择'}
+                {parsing
+                  ? '正在解析 CSV…'
+                  : dragging
+                    ? '松开以选择文件'
+                    : '拖拽 CSV 到这里，或点击选择'}
               </p>
-              <p className="mt-1 text-xs text-ink-muted">支持 .csv / .xlsx · 单文件不超过 5 MB（模拟）</p>
+              <p className="mt-1 text-xs text-ink-muted">支持 .csv · 首行为表头 · 单文件不超过 5 MB</p>
               {fileName && (
                 <span className="mt-3 inline-flex max-w-full items-center gap-1.5 rounded-lg bg-white px-3 py-1.5 text-xs text-ink shadow-card">
                   <FileSpreadsheet size={14} className="shrink-0 text-emerald-600" />
@@ -108,39 +236,32 @@ export function AdminPage() {
             <input
               ref={inputRef}
               type="file"
-              accept=".csv,.xlsx,text/csv"
+              accept=".csv,text/csv"
               className="hidden"
               onChange={handleInput}
             />
 
             <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={() => {
-                  setFileName('sample-question-bank.csv')
-                  setImportedCount(0)
-                }}
-              >
-                使用示例文件
+              <Button variant="ghost" size="sm" onClick={downloadSample}>
+                <Download size={15} />
+                下载示例 CSV
               </Button>
               <div className="flex items-center gap-2">
-                <Button variant="secondary" size="sm" onClick={() => inputRef.current?.click()}>
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => inputRef.current?.click()}
+                  disabled={parsing}
+                >
                   选择文件
-                </Button>
-                <Button size="sm" onClick={runImport} disabled={!fileName}>
-                  <ArrowRight size={15} />
-                  模拟导入
                 </Button>
               </div>
             </div>
 
-            {importedCount > 0 && (
-              <div className="mt-4 flex items-start gap-2 rounded-xl border border-emerald-100 bg-accent-soft/50 px-3 py-2.5">
-                <CheckCircle2 size={17} className="mt-0.5 shrink-0 text-emerald-600" />
-                <p className="text-sm text-ink-soft">
-                  已模拟导入 {importedCount} 条题目。数据未写入任何存储，仅用于展示成功状态。
-                </p>
+            {parseError && (
+              <div className="mt-4 flex items-start gap-2 rounded-xl border border-rose-100 bg-danger-soft/40 px-3 py-2.5">
+                <AlertCircle size={17} className="mt-0.5 shrink-0 text-danger" />
+                <p className="text-sm text-ink-soft">{parseError}</p>
               </div>
             )}
           </Card>
@@ -149,89 +270,203 @@ export function AdminPage() {
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line px-5 py-4 md:px-6">
               <div>
                 <h2 className="text-base font-semibold text-ink">字段映射</h2>
-                <p className="mt-0.5 text-xs text-ink-muted">把 CSV 列对应到题库字段，模拟映射结果。</p>
+                <p className="mt-0.5 text-xs text-ink-muted">
+                  把每一列对应到题库字段；科目、题型、题干、答案为必填。
+                </p>
               </div>
-              <Badge tone="brand">{csvColumns.length} 列</Badge>
+              <Badge tone="brand">{columns.length} 列</Badge>
             </div>
-            <div className="overflow-x-auto">
-              <table className="w-full min-w-[560px] text-left text-sm">
-                <thead>
-                  <tr className="border-b border-line bg-slate-50/70 text-xs text-ink-muted">
-                    <th className="px-5 py-2.5 font-medium md:px-6">CSV 列名</th>
-                    <th className="px-5 py-2.5 font-medium md:px-6">映射到字段</th>
-                    <th className="px-5 py-2.5 font-medium md:px-6">示例值</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-line">
-                  {csvColumns.map((column, index) => (
-                    <tr key={column}>
-                      <td className="px-5 py-2.5 font-medium text-ink md:px-6">{column}</td>
-                      <td className="px-5 py-2 md:px-6">
-                        <select
-                          value={mapping[index]}
-                          onChange={(event) => {
-                            const next = [...mapping]
-                            next[index] = event.target.value
-                            setMapping(next)
-                          }}
-                          className="h-9 rounded-lg border border-line bg-white px-2.5 text-sm text-ink outline-none focus:border-brand focus:ring-4 focus:ring-brand/10"
-                        >
-                          {fieldTargets.map((target) => (
-                            <option key={target.value} value={target.value}>
-                              {target.label}
-                            </option>
-                          ))}
-                        </select>
-                      </td>
-                      <td className="max-w-[220px] truncate px-5 py-2.5 text-xs text-ink-muted md:px-6">
-                        {previewRows[0]?.[index] || '—'}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+
+            {columns.length === 0 ? (
+              <div className="px-5 py-10 text-center text-sm text-ink-muted md:px-6">
+                上传 CSV 后，这里会列出每一列并自动猜测映射。
+              </div>
+            ) : (
+              <>
+                <div className="overflow-x-auto">
+                  <table className="w-full min-w-[560px] text-left text-sm">
+                    <thead>
+                      <tr className="border-b border-line bg-slate-50/70 text-xs text-ink-muted">
+                        <th className="px-5 py-2.5 font-medium md:px-6">CSV 列名</th>
+                        <th className="px-5 py-2.5 font-medium md:px-6">映射到字段</th>
+                        <th className="px-5 py-2.5 font-medium md:px-6">示例值</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-line">
+                      {columns.map((column, index) => (
+                        <tr key={`${column}-${index}`}>
+                          <td className="px-5 py-2.5 font-medium text-ink md:px-6">{column}</td>
+                          <td className="px-5 py-2 md:px-6">
+                            <select
+                              value={mapping[index] ?? 'ignore'}
+                              onChange={(event) => {
+                                const next = [...mapping]
+                                next[index] = event.target.value as ImportTarget
+                                setMapping(next)
+                              }}
+                              className="h-9 rounded-lg border border-line bg-white px-2.5 text-sm text-ink outline-none focus:border-brand focus:ring-4 focus:ring-brand/10"
+                            >
+                              {fieldTargets.map((target) => (
+                                <option key={target.value} value={target.value}>
+                                  {target.label}
+                                </option>
+                              ))}
+                            </select>
+                          </td>
+                          <td className="max-w-[220px] truncate px-5 py-2.5 text-xs text-ink-muted md:px-6">
+                            {rows[0]?.[index] || '—'}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+
+                {(missingFields.length > 0 || duplicateFields.length > 0) && (
+                  <div className="space-y-1 border-t border-line bg-warn-soft/40 px-5 py-3 text-xs text-ink-soft md:px-6">
+                    {missingFields.length > 0 && (
+                      <p>必填字段尚未映射：{missingFields.join('、')}。</p>
+                    )}
+                    {duplicateFields.length > 0 && (
+                      <p>以下字段被映射了多列，仅使用第一列：{duplicateFields.join('、')}。</p>
+                    )}
+                  </div>
+                )}
+              </>
+            )}
           </Card>
 
           <Card className="overflow-hidden">
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line px-5 py-4 md:px-6">
               <div>
                 <h2 className="text-base font-semibold text-ink">导入预览</h2>
-                <p className="mt-0.5 text-xs text-ink-muted">以下为内置示例数据，实际不会读取上传文件。</p>
+                <p className="mt-0.5 text-xs text-ink-muted">
+                  展示前 5 行有效数据；校验失败的行会在导入时自动跳过。
+                </p>
               </div>
-              <Badge tone="emerald">{previewRows.length} 条</Badge>
+              <div className="flex flex-wrap items-center gap-2">
+                <Badge tone="emerald">{preview.rows.length} 条有效</Badge>
+                {preview.errors.length > 0 && (
+                  <Badge tone="amber">{preview.errors.length} 行跳过</Badge>
+                )}
+                <Button size="sm" onClick={() => void handleImport()} disabled={!canImport}>
+                  {importing ? (
+                    <>
+                      <Loader2 size={15} className="animate-spin" />
+                      导入中…
+                    </>
+                  ) : (
+                    <>
+                      导入 {preview.rows.length} 条
+                    </>
+                  )}
+                </Button>
+              </div>
             </div>
-            <div className="overflow-x-auto">
-              <table className="w-full min-w-[980px] text-left text-xs">
-                <thead>
-                  <tr className="border-b border-line bg-slate-50/70 text-ink-muted">
-                    {csvColumns.map((column) => (
-                      <th key={column} className="whitespace-nowrap px-4 py-2.5 font-medium">
-                        {column}
-                      </th>
-                    ))}
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-line">
-                  {previewRows.map((row, rowIndex) => (
-                    <tr key={rowIndex} className="hover:bg-slate-50/60">
-                      {row.map((cell, cellIndex) => (
-                        <td key={cellIndex} className="max-w-[220px] truncate px-4 py-2.5 text-ink-soft">
-                          {cell || '—'}
-                        </td>
-                      ))}
+
+            {preview.rows.length === 0 ? (
+              <div className="px-5 py-10 text-center text-sm text-ink-muted md:px-6">
+                上传 CSV 并完成字段映射后，这里会显示有效行的预览。
+              </div>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full min-w-[980px] text-left text-xs">
+                  <thead>
+                    <tr className="border-b border-line bg-slate-50/70 text-ink-muted">
+                      <th className="whitespace-nowrap px-4 py-2.5 font-medium">行号</th>
+                      <th className="whitespace-nowrap px-4 py-2.5 font-medium">科目</th>
+                      <th className="whitespace-nowrap px-4 py-2.5 font-medium">题型</th>
+                      <th className="whitespace-nowrap px-4 py-2.5 font-medium">题干</th>
+                      <th className="whitespace-nowrap px-4 py-2.5 font-medium">选项</th>
+                      <th className="whitespace-nowrap px-4 py-2.5 font-medium">答案</th>
+                      <th className="whitespace-nowrap px-4 py-2.5 font-medium">难度</th>
+                      <th className="whitespace-nowrap px-4 py-2.5 font-medium">时长</th>
+                      <th className="whitespace-nowrap px-4 py-2.5 font-medium">音频</th>
                     </tr>
+                  </thead>
+                  <tbody className="divide-y divide-line">
+                    {preview.rows.slice(0, 5).map((row) => (
+                      <tr key={row.rowNumber} className="hover:bg-slate-50/60">
+                        <td className="px-4 py-2.5 tabular text-ink-muted">{row.rowNumber}</td>
+                        <td className="px-4 py-2.5">
+                          <Badge tone={subjectMap[row.subject].color}>
+                            {subjectMap[row.subject].name}
+                          </Badge>
+                        </td>
+                        <td className="whitespace-nowrap px-4 py-2.5 text-ink-soft">
+                          {questionTypeLabels[row.type]}
+                        </td>
+                        <td className="max-w-[260px] truncate px-4 py-2.5 text-ink">{row.stem}</td>
+                        <td className="max-w-[220px] truncate px-4 py-2.5 text-ink-soft">
+                          {row.options.length > 0
+                            ? row.options.map((option) => `${option.label}. ${option.text}`).join(' / ')
+                            : '—'}
+                        </td>
+                        <td className="max-w-[160px] truncate px-4 py-2.5 font-medium text-ink">
+                          {answerText(row.answer)}
+                        </td>
+                        <td className="whitespace-nowrap px-4 py-2.5">
+                          <Badge tone={difficultyMeta[row.difficulty].tone}>
+                            {difficultyMeta[row.difficulty].label}
+                          </Badge>
+                        </td>
+                        <td className="whitespace-nowrap px-4 py-2.5 tabular text-ink-soft">
+                          {row.durationMin} 分钟
+                        </td>
+                        <td className="max-w-[180px] truncate px-4 py-2.5 text-ink-muted">
+                          {row.audioUrl ?? '—'}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+
+            {preview.errors.length > 0 && (
+              <div className="border-t border-line bg-warn-soft/30 px-5 py-3 md:px-6">
+                <p className="text-xs font-medium text-ink">
+                  共 {preview.errors.length} 行校验失败，导入时会跳过：
+                </p>
+                <ul className="mt-1.5 space-y-1 text-xs text-ink-soft">
+                  {preview.errors.slice(0, 8).map((error) => (
+                    <li key={`${error.rowNumber}-${error.message}`}>
+                      第 {error.rowNumber} 行：{error.message}
+                    </li>
                   ))}
-                </tbody>
-              </table>
-            </div>
+                  {preview.errors.length > 8 && <li>…其余 {preview.errors.length - 8} 行省略</li>}
+                </ul>
+              </div>
+            )}
+
+            {importError && (
+              <div className="flex items-start gap-2 border-t border-line bg-danger-soft/40 px-5 py-3 md:px-6">
+                <AlertCircle size={16} className="mt-0.5 shrink-0 text-danger" />
+                <p className="text-sm text-ink-soft">{importError}</p>
+              </div>
+            )}
+
+            {result && (
+              <div className="flex items-start gap-2 border-t border-line bg-accent-soft/50 px-5 py-3 md:px-6">
+                <CheckCircle2 size={17} className="mt-0.5 shrink-0 text-emerald-600" />
+                <div className="text-sm text-ink-soft">
+                  <p>
+                    成功导入 {result.imported} 道题
+                    {result.skipped.length > 0 ? `，跳过 ${result.skipped.length} 行` : ''}。
+                  </p>
+                  <p className="mt-0.5 text-xs text-ink-muted">
+                    可前往对应科目的题库页查看新题集；重复导入同一文件会创建新的题集。
+                  </p>
+                </div>
+              </div>
+            )}
           </Card>
 
           <Card className="overflow-hidden">
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line px-5 py-4 md:px-6">
               <div>
                 <h2 className="text-base font-semibold text-ink">已管理题目</h2>
-                <p className="mt-0.5 text-xs text-ink-muted">内置题库条目的状态示例。</p>
+                <p className="mt-0.5 text-xs text-ink-muted">阶段一示例数据，实时列表将在 T14 接入。</p>
               </div>
               <Badge tone="neutral">{managedQuestions.length} 条</Badge>
             </div>
@@ -279,9 +514,9 @@ export function AdminPage() {
             <h3 className="text-sm font-semibold text-ink">导入流程</h3>
             <ol className="mt-3 space-y-3">
               {[
-                { icon: <FileUp size={15} />, title: '选择文件', desc: '拖拽或点击上传 CSV / XLSX' },
+                { icon: <FileUp size={15} />, title: '选择 CSV', desc: '拖拽或点击上传，首行作为表头' },
                 { icon: <Layers size={15} />, title: '映射字段', desc: '把列对应到题干、答案等字段' },
-                { icon: <Database size={15} />, title: '预览并导入', desc: '确认数据后写入题库' },
+                { icon: <Database size={15} />, title: '预览并导入', desc: '确认后写入题库并生成题集' },
               ].map((step, index) => (
                 <li key={step.title} className="flex gap-3">
                   <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-brand-soft text-brand">
@@ -301,13 +536,14 @@ export function AdminPage() {
           <Card className="p-5">
             <h3 className="flex items-center gap-2 text-sm font-semibold text-ink">
               <ShieldCheck size={16} className="text-emerald-600" />
-              演示边界
+              导入规则
             </h3>
             <ul className="mt-3 space-y-2 text-xs leading-relaxed text-ink-soft">
-              <li>不会真正解析上传的文件，也不会读取其内容。</li>
-              <li>不会向服务器发送任何请求，导入结果仅存在于当前页面。</li>
-              <li>刷新页面后，映射与导入状态会恢复默认。</li>
-              <li>正式版本需要后端接口与文件存储支持。</li>
+              <li>只支持 CSV；Excel 请先另存为 CSV。</li>
+              <li>必填字段：科目、题型、题干、答案。</li>
+              <li>题型仅支持填空、单选、多选；判断题会跳过。</li>
+              <li>校验失败的行自动跳过，并在预览区汇总提示。</li>
+              <li>音频链接写入题集 audio.url，练习页暂不播放网络音频。</li>
             </ul>
           </Card>
 
@@ -319,13 +555,24 @@ export function AdminPage() {
                 <dd className="max-w-[170px] truncate font-medium text-ink">{fileName || '未选择'}</dd>
               </div>
               <div className="flex items-center justify-between gap-2">
-                <dt className="text-ink-muted">映射列数</dt>
-                <dd className="font-medium tabular text-ink">{mapping.length}</dd>
+                <dt className="text-ink-muted">CSV 行数</dt>
+                <dd className="font-medium tabular text-ink">{rows.length}</dd>
               </div>
               <div className="flex items-center justify-between gap-2">
-                <dt className="text-ink-muted">模拟导入</dt>
-                <dd className={cn('font-medium tabular', importedCount ? 'text-emerald-600' : 'text-ink')}>
-                  {importedCount ? `${importedCount} 条成功` : '未开始'}
+                <dt className="text-ink-muted">有效 / 跳过</dt>
+                <dd className="font-medium tabular text-ink">
+                  {preview.rows.length} / {preview.errors.length}
+                </dd>
+              </div>
+              <div className="flex items-center justify-between gap-2">
+                <dt className="text-ink-muted">导入结果</dt>
+                <dd
+                  className={cn(
+                    'font-medium tabular',
+                    result ? 'text-emerald-600' : 'text-ink',
+                  )}
+                >
+                  {importing ? '导入中…' : result ? `${result.imported} 条成功` : '未开始'}
                 </dd>
               </div>
             </dl>
