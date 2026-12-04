@@ -1,5 +1,7 @@
 import { Route, Routes } from 'react-router-dom'
 import { AppShell } from './components/layout/AppShell'
+import { RequireAdmin } from './components/layout/RequireAdmin'
+import { RequireAuth } from './components/layout/RequireAuth'
 import { HomePage } from './pages/HomePage'
 import { LoginPage } from './pages/LoginPage'
 import { BankPage } from './pages/BankPage'
@@ -19,13 +21,17 @@ export default function App() {
         <Route index element={<HomePage />} />
         <Route path="login" element={<LoginPage />} />
         <Route path="bank/:subject" element={<BankPage />} />
-        <Route path="listening/:setId" element={<ListeningPage />} />
-        <Route path="reading/:setId" element={<ReadingPage />} />
-        <Route path="results/:attemptId" element={<ResultPage />} />
-        <Route path="writing" element={<WritingPage />} />
-        <Route path="speaking" element={<SpeakingPage />} />
-        <Route path="profile" element={<ProfilePage />} />
-        <Route path="admin" element={<AdminPage />} />
+        <Route element={<RequireAuth />}>
+          <Route path="listening/:setId" element={<ListeningPage />} />
+          <Route path="reading/:setId" element={<ReadingPage />} />
+          <Route path="results/:attemptId" element={<ResultPage />} />
+          <Route path="writing" element={<WritingPage />} />
+          <Route path="speaking" element={<SpeakingPage />} />
+          <Route path="profile" element={<ProfilePage />} />
+        </Route>
+        <Route element={<RequireAdmin />}>
+          <Route path="admin" element={<AdminPage />} />
+        </Route>
         <Route path="*" element={<NotFoundPage />} />
       </Route>
     </Routes>
