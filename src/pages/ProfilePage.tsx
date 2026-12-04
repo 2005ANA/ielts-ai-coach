@@ -14,6 +14,7 @@ import {
   UserRound,
 } from 'lucide-react'
 import { useAppState } from '../context/AppStateContext'
+import { useAuth } from '../context/AuthContext'
 import { demoUser } from '../data/records'
 import { subjectMap } from '../data/subjects'
 import { formatBand, formatDate, formatDay, formatDuration, formatPercent, relativeDay } from '../lib/format'
@@ -31,17 +32,23 @@ const barTone = (accuracy: number) =>
 
 export function ProfilePage() {
   const {
-    user,
     attempts,
     writingSubmissions,
     speakingAttempts,
-    logout,
     resetDemoData,
   } = useAppState()
+  const { user, signOut } = useAuth()
   const [confirmOpen, setConfirmOpen] = useState(false)
   const [notice, setNotice] = useState('')
 
-  const profile = user ?? demoUser
+  const profile = user
+    ? {
+        name: user.displayName || user.email?.split('@')[0] || '学员',
+        email: user.email ?? '',
+        targetBand: demoUser.targetBand,
+        joinedAt: user.createdAt,
+      }
+    : demoUser
   const avgAccuracy = attempts.length
     ? attempts.reduce((sum, item) => sum + item.accuracy, 0) / attempts.length
     : 0
@@ -61,10 +68,10 @@ export function ProfilePage() {
       <PageHeader
         eyebrow="Profile"
         title="个人中心"
-        description="查看练习记录、正确率趋势与写作 / 口语历史。所有数据仅保存在本机浏览器。"
+        description="查看练习记录、正确率趋势与写作 / 口语历史。练习数据保存在本机浏览器，账号信息由 Supabase Auth 管理。"
         actions={
           user ? (
-            <Button variant="secondary" size="sm" onClick={logout}>
+            <Button variant="secondary" size="sm" onClick={() => void signOut()}>
               <LogOut size={15} />
               退出登录
             </Button>
@@ -85,7 +92,7 @@ export function ProfilePage() {
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2">
               <h2 className="truncate text-base font-semibold text-ink">{profile.name}</h2>
-              <Badge tone={user ? 'emerald' : 'neutral'}>{user ? '已登录（本地模拟）' : '未登录 · 演示身份'}</Badge>
+              <Badge tone={user ? 'emerald' : 'neutral'}>{user ? '已登录' : '未登录 · 演示身份'}</Badge>
             </div>
             <p className="mt-0.5 truncate text-xs text-ink-muted">{profile.email}</p>
           </div>

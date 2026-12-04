@@ -1,8 +1,7 @@
 import { useState, type FormEvent } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useNavigate, useSearchParams } from 'react-router-dom'
 import { ArrowRight, GraduationCap, LockKeyhole, Mail, ShieldCheck, UserRound } from 'lucide-react'
-import { useAppState } from '../context/AppStateContext'
-import { demoUser } from '../data/records'
+import { useAuth } from '../context/AuthContext'
 import { Tabs } from '../components/ui/Tabs'
 import { Button } from '../components/ui/Button'
 import { Badge } from '../components/ui/Badge'
@@ -11,16 +10,52 @@ type Mode = 'login' | 'register'
 
 export function LoginPage() {
   const navigate = useNavigate()
-  const { login } = useAppState()
+  const [searchParams] = useSearchParams()
+  const { signUp, signInWithPassword } = useAuth()
   const [mode, setMode] = useState<Mode>('login')
   const [email, setEmail] = useState('')
   const [name, setName] = useState('')
   const [password, setPassword] = useState('')
+  const [submitting, setSubmitting] = useState(false)
+  const [error, setError] = useState('')
+  const [notice, setNotice] = useState('')
 
-  const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
+  const next = searchParams.get('next')
+  const redirectTo = next && next.startsWith('/') && !next.startsWith('//') ? next : '/profile'
+
+  const switchMode = (value: Mode) => {
+    setMode(value)
+    setError('')
+    setNotice('')
+  }
+
+  const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
-    login(email.trim() || demoUser.email, mode === 'register' ? name : undefined)
-    navigate('/profile')
+    if (submitting) return
+
+    setError('')
+    setNotice('')
+    setSubmitting(true)
+
+    try {
+      if (mode === 'login') {
+        await signInWithPassword(email.trim(), password)
+        navigate(redirectTo, { replace: true })
+      } else {
+        const result = await signUp(email.trim(), password, name)
+        if (result.needsEmailConfirmation) {
+          setNotice('注册成功，请查收验证邮件后再登录。')
+          setMode('login')
+          setPassword('')
+        } else {
+          navigate(redirectTo, { replace: true })
+        }
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : '操作失败，请稍后重试')
+    } finally {
+      setSubmitting(false)
+    }
   }
 
   return (
@@ -33,10 +68,10 @@ export function LoginPage() {
           </span>
           <h1 className="mt-6 text-2xl font-semibold leading-tight">
             IELTS Studio
-            <span className="mt-1 block text-sm font-normal text-blue-100">阶段一 · 纯前端学习原型</span>
+            <span className="mt-1 block text-sm font-normal text-blue-100">阶段二 · Supabase Auth</span>
           </h1>
           <p className="mt-4 text-sm leading-relaxed text-blue-50/85">
-            登录仅用于演示个人中心状态。账号信息保存在本机浏览器，不会发送到任何服务器。
+            使用邮箱与密码登录，账号由 Supabase Auth 管理。
           </p>
           <ul className="mt-8 space-y-3 text-sm text-blue-50/90">
             {[
@@ -51,7 +86,7 @@ export function LoginPage() {
               </li>
             ))}
           </ul>
-          <p className="mt-auto pt-8 text-xs text-blue-100/60">零 API · 零后端 · 仅界面演示</p>
+          <p className="mt-auto pt-8 text-xs text-blue-100/60">Supabase Auth · 仅支持邮箱登录</p>
         </div>
 
         <div className="p-6 md:p-8">
@@ -59,22 +94,40 @@ export function LoginPage() {
             <div>
               <p className="text-xs font-semibold uppercase tracking-[0.18em] text-brand">Welcome back</p>
               <h2 className="mt-1 text-xl font-semibold text-ink md:text-2xl">
-                {mode === 'login' ? '登录学习账号' : '创建演示账号'}
+                {mode === 'login' ? '登录学习账号' : '创建学习账号'}
               </h2>
             </div>
-            <Badge tone="brand">Local</Badge>
+            <Badge tone="brand">Supabase</Badge>
           </div>
 
           <Tabs
             className="mt-5"
             fullWidth
             value={mode}
-            onChange={(value) => setMode(value)}
+            onChange={switchMode}
             items={[
               { value: 'login', label: '登录' },
               { value: 'register', label: '注册' },
             ]}
           />
+
+          {error && (
+            <div
+              role="alert"
+              className="mt-4 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2.5 text-sm text-rose-700"
+            >
+              {error}
+            </div>
+          )}
+
+          {notice && (
+            <div
+              role="status"
+              className="mt-4 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2.5 text-sm text-emerald-700"
+            >
+              {notice}
+            </div>
+          )}
 
           <form className="mt-5 space-y-4" onSubmit={handleSubmit}>
             {mode === 'register' && (
@@ -115,17 +168,22 @@ export function LoginPage() {
                 <input
                   type="password"
                   required
+                  minLength={6}
                   value={password}
                   onChange={(event) => setPassword(event.target.value)}
-                  placeholder="任意输入（不会上传）"
+                  placeholder="至少 6 位字符"
                   autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
                   className="h-11 w-full rounded-xl border border-line bg-slate-50/70 pl-9 pr-3 text-base text-ink placeholder:text-ink-muted focus:border-brand focus:bg-white focus:outline-none"
                 />
               </span>
             </label>
 
-            <Button type="submit" size="lg" fullWidth>
-              {mode === 'login' ? '登录并进入个人中心' : '注册并进入'}
+            <Button type="submit" size="lg" fullWidth disabled={submitting}>
+              {submitting
+                ? '处理中…'
+                : mode === 'login'
+                  ? '登录并进入个人中心'
+                  : '注册并进入'}
               <ArrowRight size={16} />
             </Button>
           </form>
@@ -136,20 +194,12 @@ export function LoginPage() {
             <span className="h-px flex-1 bg-line" />
           </div>
 
-          <Button
-            variant="secondary"
-            size="lg"
-            fullWidth
-            onClick={() => {
-              login(demoUser.email, demoUser.name)
-              navigate('/profile')
-            }}
-          >
-            一键以示例考生进入
+          <Button variant="secondary" size="lg" fullWidth onClick={() => navigate('/bank/listening')}>
+            先浏览题库
           </Button>
 
           <p className="mt-4 text-center text-xs leading-relaxed text-ink-muted">
-            这是阶段一原型：不做真实鉴权，也不会校验密码。所有记录只写入本机 localStorage。
+            账号由 Supabase Auth 管理，密码不会以明文保存。练习记录仍保存在本机浏览器。
           </p>
         </div>
       </div>

@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom'
 import { GraduationCap, LogIn, Menu, UserRound, X } from 'lucide-react'
 import { cn } from '../../lib/cn'
-import { useAppState } from '../../context/AppStateContext'
+import { useAuth } from '../../context/AuthContext'
 import { Button } from '../ui/Button'
 
 const links = [
@@ -17,7 +17,16 @@ export function TopNav() {
   const [open, setOpen] = useState(false)
   const { pathname } = useLocation()
   const navigate = useNavigate()
-  const { user, logout } = useAppState()
+  const { user, signOut } = useAuth()
+  const displayName = user?.displayName || user?.email?.split('@')[0] || '学员'
+
+  const handleSignOut = async () => {
+    try {
+      await signOut()
+    } finally {
+      navigate('/')
+    }
+  }
 
   useEffect(() => {
     setOpen(false)
@@ -58,11 +67,11 @@ export function TopNav() {
                 className="flex items-center gap-2 rounded-full border border-line bg-white py-1 pl-1 pr-3 text-sm text-ink-soft hover:border-slate-300"
               >
                 <span className="flex h-8 w-8 items-center justify-center rounded-full bg-brand-soft text-xs font-semibold text-brand">
-                  {user.name.slice(0, 1)}
+                  {displayName.slice(0, 1)}
                 </span>
-                <span className="max-w-24 truncate">{user.name}</span>
+                <span className="max-w-24 truncate">{displayName}</span>
               </Link>
-              <Button variant="ghost" size="sm" onClick={logout} className="hidden md:inline-flex">
+              <Button variant="ghost" size="sm" onClick={() => void handleSignOut()} className="hidden md:inline-flex">
                 退出
               </Button>
             </div>
@@ -114,15 +123,12 @@ export function TopNav() {
           <div className="mt-3 flex items-center gap-2 border-t border-line pt-3">
             {user ? (
               <>
-                <span className="text-sm text-ink-soft">已登录：{user.name}</span>
+                <span className="text-sm text-ink-soft">已登录：{displayName}</span>
                 <Button
                   variant="secondary"
                   size="sm"
                   className="ml-auto"
-                  onClick={() => {
-                    logout()
-                    navigate('/')
-                  }}
+                  onClick={() => void handleSignOut()}
                 >
                   退出登录
                 </Button>
