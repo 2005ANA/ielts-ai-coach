@@ -3,8 +3,9 @@ import {
   FunctionsHttpError,
   FunctionsRelayError,
 } from '@supabase/supabase-js'
-import type { BandReport } from '../types'
+import type { BandReport, SpeakingFeedback } from '../types'
 import { isBandReport } from './bandReport'
+import { isSpeakingFeedback } from './speakingFeedback'
 import { supabase } from './supabase'
 
 export type AiErrorCode =
@@ -30,6 +31,13 @@ export interface CorrectWritingParams {
   content: string
 }
 
+export interface AiFailure {
+  ok: false
+  error: AiErrorCode
+  message: string
+  remainingToday?: number
+}
+
 export type CorrectWritingResult =
   | {
       ok: true
@@ -37,12 +45,22 @@ export type CorrectWritingResult =
       report: BandReport
       remainingToday: number
     }
+  | AiFailure
+
+export interface CorrectSpeakingParams {
+  topicId: string
+  transcript: string
+  durationSec?: number
+}
+
+export type CorrectSpeakingResult =
   | {
-      ok: false
-      error: AiErrorCode
-      message: string
-      remainingToday?: number
+      ok: true
+      submissionId: string
+      report: SpeakingFeedback
+      remainingToday: number
     }
+  | AiFailure
 
 type ServerErrorCode = Exclude<AiErrorCode, 'network_error'>
 
@@ -73,8 +91,8 @@ const toFailure = (
   error: AiErrorCode,
   serverMessage: string,
   remainingToday?: number,
-): CorrectWritingResult => {
-  const result: CorrectWritingResult = {
+): AiFailure => {
+  const result: AiFailure = {
     ok: false,
     error,
     message: serverMessage.trim() || AI_ERROR_MESSAGES[error],
@@ -113,7 +131,7 @@ const parseSuccess = (value: unknown): CorrectWritingResult => {
   }
 }
 
-const mapHttpError = async (error: FunctionsHttpError): Promise<CorrectWritingResult> => {
+const mapHttpError = async (error: FunctionsHttpError): Promise<AiFailure> => {
   const response = error.context as Response | null
   let serverError: ServerError | null = null
 
@@ -135,13 +153,51 @@ const mapHttpError = async (error: FunctionsHttpError): Promise<CorrectWritingRe
   return toFailure('upstream_error', '')
 }
 
-const mapInvokeError = async (error: unknown): Promise<CorrectWritingResult> => {
+const mapInvokeError = async (error: unknown): Promise<AiFailure> => {
   if (error instanceof FunctionsHttpError) return mapHttpError(error)
   if (error instanceof FunctionsFetchError || error instanceof FunctionsRelayError) {
     return toFailure('network_error', '')
   }
   console.error('调用 AI 批改失败：', error)
   return toFailure('upstream_error', '')
+}
+
+const parseSpeakingSuccess = (value: unknown): CorrectSpeakingResult => {
+  if (!isRecord(value) || value.ok !== true) {
+    const serverError = parseServerError(value)
+    if (serverError) {
+      return toFailure(serverError.error, serverError.message, serverError.remainingToday)
+    }
+    return toFailure('upstream_error', '')
+  }
+
+  if (typeof value.submissionId !== 'string' || !isSpeakingFeedback(value.report)) {
+    return toFailure('upstream_error', '服务返回了无法识别的口语反馈，请稍后重试')
+  }
+
+  return {
+    ok: true,
+    submissionId: value.submissionId,
+    report: value.report,
+    remainingToday: isFiniteNumber(value.remainingToday) ? value.remainingToday : 0,
+  }
+}
+
+/** 提交一段口语转写给 ai-correct，返回反馈或已本地化的错误信息。 */
+export const correctSpeaking = async (
+  params: CorrectSpeakingParams,
+): Promise<CorrectSpeakingResult> => {
+  try {
+    const { data, error } = await supabase.functions.invoke<unknown>('ai-correct', {
+      body: { kind: 'speaking', ...params },
+    })
+
+    if (error) return await mapInvokeError(error)
+    return parseSpeakingSuccess(data)
+  } catch (cause) {
+    console.error('调用口语批改失败：', cause)
+    return toFailure('network_error', '')
+  }
 }
 
 /** 提交一篇写作作文给 ai-correct，返回报告或已本地化的错误信息。 */

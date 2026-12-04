@@ -11,6 +11,7 @@ import type {
   WritingTaskPrompt,
 } from '../types'
 import { isBandReport } from './bandReport'
+import { isSpeakingFeedback } from './speakingFeedback'
 
 export interface QuestionRow {
   id: string
@@ -193,6 +194,45 @@ export function mapWritingSubmissionRow(row: WritingSubmissionRow): StoredWritin
     task: row.task,
     content: row.content,
     wordCount: row.word_count,
+    report: row.report,
+    createdAt: row.created_at,
+  }
+}
+
+export interface SpeakingSubmissionRow {
+  id: string
+  user_id: string
+  topic_id: string
+  transcript: string
+  report: unknown
+  duration_sec: number | null
+  status: string
+  created_at: string
+}
+
+export interface StoredSpeakingSubmission {
+  id: string
+  userId: string
+  topicId: string
+  transcript: string
+  durationSec: number
+  report: SpeakingFeedback
+  createdAt: string
+}
+
+/** 只认已完成且反馈结构合法的记录，pending / failed / 旧数据一律视为不可展示。 */
+export function mapSpeakingSubmissionRow(
+  row: SpeakingSubmissionRow,
+): StoredSpeakingSubmission | null {
+  if (row.status !== 'done') return null
+  if (!isSpeakingFeedback(row.report)) return null
+
+  return {
+    id: row.id,
+    userId: row.user_id,
+    topicId: row.topic_id,
+    transcript: row.transcript,
+    durationSec: row.duration_sec ?? 0,
     report: row.report,
     createdAt: row.created_at,
   }

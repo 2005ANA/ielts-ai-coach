@@ -1,31 +1,45 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import {
+  AlertCircle,
   ArrowRight,
   Check,
+  FileQuestion,
+  FileText,
   Lightbulb,
+  Loader2,
   Mic,
   MicOff,
   Play,
   RotateCcw,
+  Send,
+  Sparkles,
   Square,
   Timer,
   Volume2,
   Waves,
 } from 'lucide-react'
 import type { SpeakingAttempt, SpeakingFeedback, SpeakingTopic } from '../types'
-import { useAppState } from '../context/AppStateContext'
-import { speakingTopicById, speakingTopics } from '../data/speaking'
+import { useAuth } from '../context/AuthContext'
+import {
+  fetchRecentSpeakingSubmissions,
+  fetchSpeakingSubmissionById,
+  speakingTopicById,
+  speakingTopics,
+} from '../data/speaking'
+import { correctSpeaking } from '../lib/api'
 import { formatClock, formatDate, formatDuration } from '../lib/format'
 import { cn } from '../lib/cn'
 import { PageHeader } from '../components/layout/PageHeader'
 import { Badge } from '../components/ui/Badge'
 import { Button, buttonClass } from '../components/ui/Button'
 import { Card } from '../components/ui/Card'
+import { EmptyState } from '../components/ui/EmptyState'
 import { ProgressBar } from '../components/ui/ProgressBar'
 import { Tabs } from '../components/ui/Tabs'
 
 type Part = 1 | 2 | 3
+type LoadStatus = 'idle' | 'loading' | 'ready' | 'missing' | 'error'
 
 const partLabels: Record<Part, string> = {
   1: 'Part 1 · 日常问答',
@@ -36,71 +50,336 @@ const partLabels: Record<Part, string> = {
 const scoreTone = (band: number) => (band >= 7 ? 'emerald' : band >= 6 ? 'brand' : 'amber')
 
 export function SpeakingPage() {
-  const { speakingAttempts, addSpeakingAttempt } = useAppState()
+  const { user, loading: authLoading } = useAuth()
   const [searchParams, setSearchParams] = useSearchParams()
+  const submissionId = searchParams.get('submission')
   const requestedTopic = speakingTopicById[searchParams.get('topic') ?? '']
   const firstTopic = requestedTopic ?? speakingTopics[0]
 
   const [part, setPart] = useState<Part>(firstTopic.part)
   const [topicId, setTopicId] = useState(firstTopic.id)
+  const [transcript, setTranscript] = useState('')
   const [feedback, setFeedback] = useState<SpeakingFeedback | null>(null)
   const [lastDuration, setLastDuration] = useState(0)
   const [session, setSession] = useState(0)
+  const [submitting, setSubmitting] = useState(false)
+  const [submitError, setSubmitError] = useState('')
+  const [activeAttempt, setActiveAttempt] = useState<SpeakingAttempt | null>(null)
+  const [loadStatus, setLoadStatus] = useState<LoadStatus>(submissionId ? 'loading' : 'idle')
+  const [loadError, setLoadError] = useState('')
+  const [loadVersion, setLoadVersion] = useState(0)
+  const [recent, setRecent] = useState<SpeakingAttempt[]>([])
+  const [recentLoading, setRecentLoading] = useState(true)
+  const [recentVersion, setRecentVersion] = useState(0)
 
   const topics = useMemo(() => speakingTopics.filter((item) => item.part === part), [part])
   const topic = topics.find((item) => item.id === topicId) ?? topics[0]
 
+  useEffect(() => {
+    let active = true
+
+    if (!submissionId) {
+      setLoadStatus('idle')
+      setLoadError('')
+      return
+    }
+    if (activeAttempt?.id === submissionId) {
+      setLoadStatus('ready')
+      return
+    }
+    if (authLoading) {
+      setLoadStatus('loading')
+      return
+    }
+    if (!user) {
+      setLoadStatus('missing')
+      return
+    }
+
+    setLoadStatus('loading')
+    setLoadError('')
+
+    const load = async () => {
+      try {
+        const attempt = await fetchSpeakingSubmissionById(submissionId, user.id)
+        if (!active) return
+        if (!attempt) {
+          setLoadStatus('missing')
+          return
+        }
+
+        const linkedTopic = speakingTopicById[attempt.topicId]
+        if (linkedTopic) {
+          setPart(linkedTopic.part)
+          setTopicId(linkedTopic.id)
+        } else {
+          setPart(attempt.part)
+          setTopicId(attempt.topicId)
+        }
+        setTranscript(attempt.feedback.transcript)
+        setFeedback(attempt.feedback)
+        setLastDuration(attempt.durationSec)
+        setActiveAttempt(attempt)
+        setSubmitError('')
+        setLoadStatus('ready')
+      } catch (error) {
+        console.error('加载口语记录失败：', error)
+        if (!active) return
+        setLoadError(
+          error instanceof Error ? error.message : '加载口语记录失败，请稍后重试',
+        )
+        setLoadStatus('error')
+      }
+    }
+
+    void load()
+
+    return () => {
+      active = false
+    }
+  }, [submissionId, user, authLoading, activeAttempt, loadVersion])
+
+  useEffect(() => {
+    let active = true
+
+    if (authLoading) return
+
+    if (!user) {
+      setRecent([])
+      setRecentLoading(false)
+      return
+    }
+
+    setRecentLoading(true)
+    void fetchRecentSpeakingSubmissions(user.id, 4)
+      .then((items) => {
+        if (active) setRecent(items)
+      })
+      .catch((error: unknown) => {
+        console.error('加载最近口语练习失败：', error)
+        if (active) setRecent([])
+      })
+      .finally(() => {
+        if (active) setRecentLoading(false)
+      })
+
+    return () => {
+      active = false
+    }
+  }, [user, authLoading, recentVersion])
+
   const selectPart = (next: Part) => {
-    if (next === part) return
+    if (next === part || submitting) return
     const first = speakingTopics.find((item) => item.part === next)
     if (!first) return
     setPart(next)
     setTopicId(first.id)
+    setTranscript('')
     setFeedback(null)
     setLastDuration(0)
+    setActiveAttempt(null)
+    setSubmitError('')
     setSession((value) => value + 1)
     setSearchParams({ topic: first.id }, { replace: true })
   }
 
   const selectTopic = (next: SpeakingTopic) => {
+    if (submitting) return
     setTopicId(next.id)
+    setTranscript('')
     setFeedback(null)
     setLastDuration(0)
+    setActiveAttempt(null)
+    setSubmitError('')
     setSession((value) => value + 1)
     setSearchParams({ topic: next.id }, { replace: true })
   }
 
-  const handleFinish = (durationSec: number) => {
+  const submitSpeaking = async (durationSec: number) => {
+    if (submitting) return
+
+    const text = transcript.trim()
     setLastDuration(durationSec)
-    setFeedback(topic.feedback)
+
+    if (!text) {
+      setSubmitError('请先输入模拟转写文本，再提交批改')
+      return
+    }
+    if (!user) {
+      setSubmitError('请先登录后再使用 AI 批改')
+      return
+    }
+
+    setSubmitting(true)
+    setSubmitError('')
+    setFeedback(null)
+    setActiveAttempt(null)
+
+    const result = await correctSpeaking({
+      topicId: topic.id,
+      transcript: text,
+      durationSec,
+    })
+
+    if (!result.ok) {
+      setSubmitError(result.message)
+      setSubmitting(false)
+      return
+    }
+
     const attempt: SpeakingAttempt = {
-      id: `sp-${Date.now().toString(36)}`,
+      id: result.submissionId,
       topicId: topic.id,
       topicTitle: topic.title,
       part: topic.part,
       durationSec,
-      feedback: topic.feedback,
+      feedback: result.report,
       createdAt: new Date().toISOString(),
     }
-    addSpeakingAttempt(attempt)
+
+    setFeedback(result.report)
+    setActiveAttempt(attempt)
+    setRecent((prev) =>
+      [attempt, ...prev.filter((item) => item.id !== attempt.id)].slice(0, 4),
+    )
+    setSearchParams({ submission: attempt.id }, { replace: true })
+    setSubmitting(false)
+    setRecentVersion((version) => version + 1)
+  }
+
+  const handleFinish = (durationSec: number) => {
+    setLastDuration(durationSec)
+    if (transcript.trim()) {
+      void submitSpeaking(durationSec)
+      return
+    }
+    setSubmitError('作答计时已结束。请先填入模拟转写文本，再点击“提交 AI 批改”。')
   }
 
   const resetPractice = () => {
+    if (submitting) return
     setFeedback(null)
     setLastDuration(0)
+    setActiveAttempt(null)
+    setSubmitError('')
+    setTranscript('')
     setSession((value) => value + 1)
+  }
+
+  const loadAttempt = (attempt: SpeakingAttempt) => {
+    if (submitting) return
+    const linkedTopic = speakingTopicById[attempt.topicId]
+    if (linkedTopic) {
+      setPart(linkedTopic.part)
+      setTopicId(linkedTopic.id)
+    } else {
+      setPart(attempt.part)
+      setTopicId(attempt.topicId)
+    }
+    setTranscript(attempt.feedback.transcript)
+    setFeedback(attempt.feedback)
+    setLastDuration(attempt.durationSec)
+    setActiveAttempt(attempt)
+    setSubmitError('')
+    setSession((value) => value + 1)
+    setSearchParams({ submission: attempt.id }, { replace: true })
+    window.scrollTo({ top: 0, behavior: 'smooth' })
+  }
+
+  const backToPractice = () => {
+    setSearchParams({ topic: topic.id }, { replace: true })
+    setLoadStatus('idle')
+    setLoadError('')
+    setActiveAttempt(null)
+    setFeedback(null)
+    setSubmitError('')
+  }
+
+  const retrySubmit = () => void submitSpeaking(lastDuration || topic.speakSec)
+
+  const linkedTopic = activeAttempt ? speakingTopicById[activeAttempt.topicId] : undefined
+  const feedbackTopic: SpeakingTopic = activeAttempt
+    ? linkedTopic ?? {
+        id: activeAttempt.topicId,
+        part: activeAttempt.part,
+        title: activeAttempt.topicTitle,
+        titleEn: activeAttempt.topicTitle,
+        questions: [],
+        prepSec: 0,
+        speakSec: 0,
+        feedback: activeAttempt.feedback,
+      }
+    : topic
+
+  const header = (
+    <PageHeader
+      eyebrow="Speaking"
+      title="口语话题演练"
+      description="按 Part 1–3 选择话题，模拟准备与作答计时；把转写文本提交给 AI 后，会得到流利度、词汇、语法与发音四维反馈。全程不会录制或上传任何声音。"
+      backTo="/bank/speaking"
+      backLabel="返回口语题库"
+      actions={<Badge tone="violet">模拟录音 · AI 文本批改</Badge>}
+    />
+  )
+
+  if (loadStatus === 'loading') {
+    return (
+      <div>
+        {header}
+        <div className="flex min-h-[40dvh] flex-col items-center justify-center text-center">
+          <span className="h-8 w-8 animate-spin rounded-full border-2 border-slate-200 border-t-violet-500" />
+          <p className="mt-4 text-sm text-ink-muted">正在加载口语反馈…</p>
+        </div>
+      </div>
+    )
+  }
+
+  if (loadStatus === 'missing') {
+    return (
+      <div>
+        {header}
+        <EmptyState
+          className="mt-6"
+          icon={<FileQuestion size={22} />}
+          title="没有找到这份口语记录"
+          description="记录不存在、尚未完成批改，或不属于当前登录账号。请从最近口语练习重新进入。"
+          action={
+            <Button variant="secondary" onClick={backToPractice}>
+              返回口语练习
+            </Button>
+          }
+        />
+      </div>
+    )
+  }
+
+  if (loadStatus === 'error') {
+    return (
+      <div>
+        {header}
+        <EmptyState
+          className="mt-6"
+          icon={<AlertCircle size={22} />}
+          title="口语记录加载失败"
+          description={loadError || '网络可能不稳定，请稍后重试。'}
+          action={
+            <div className="flex flex-wrap items-center justify-center gap-2">
+              <Button variant="secondary" onClick={() => setLoadVersion((version) => version + 1)}>
+                重新加载
+              </Button>
+              <Button variant="ghost" onClick={backToPractice}>
+                返回口语练习
+              </Button>
+            </div>
+          }
+        />
+      </div>
+    )
   }
 
   return (
     <div>
-      <PageHeader
-        eyebrow="Speaking"
-        title="口语话题演练"
-        description="按 Part 1–3 选择话题，模拟准备与作答计时，结束后获得本地生成的流利度与表达反馈。不会录制或上传任何声音。"
-        backTo="/bank/speaking"
-        backLabel="返回口语题库"
-        actions={<Badge tone="violet">模拟录音 · 不调用麦克风</Badge>}
-      />
+      {header}
 
       <div className="grid items-start gap-5 lg:grid-cols-[320px_minmax(0,1fr)]">
         <aside className="space-y-4">
@@ -125,8 +404,9 @@ export function SpeakingPage() {
                     <button
                       type="button"
                       onClick={() => selectTopic(item)}
+                      disabled={submitting}
                       className={cn(
-                        'flex w-full items-center justify-between gap-2 rounded-xl border px-3 py-2.5 text-left transition-colors',
+                        'flex w-full items-center justify-between gap-2 rounded-xl border px-3 py-2.5 text-left transition-colors disabled:cursor-not-allowed disabled:opacity-60',
                         selected
                           ? 'border-violet-200 bg-violet-soft/60'
                           : 'border-transparent hover:border-line hover:bg-slate-50',
@@ -185,15 +465,92 @@ export function SpeakingPage() {
           <RecorderMock
             key={`${topic.id}-${session}`}
             topic={topic}
+            busy={submitting}
             onFinish={handleFinish}
             onReset={resetPractice}
           />
 
+          <Card className="p-5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h3 className="flex items-center gap-2 text-sm font-semibold text-ink">
+                <FileText size={16} className="text-violetline" />
+                模拟转写文本
+              </h3>
+              <span className="text-xs tabular text-ink-muted">{transcript.trim().length} 字符</span>
+            </div>
+            <p className="mt-1 text-xs leading-relaxed text-ink-muted">
+              阶段一不录音：请把刚才的作答、自己的练习稿或示例文本粘贴到这里。提交后会发送到 AI 批改服务。
+            </p>
+            <textarea
+              value={transcript}
+              onChange={(event) => setTranscript(event.target.value)}
+              rows={6}
+              disabled={submitting}
+              placeholder="例如：My hometown is a medium-sized city in the south-east of China…"
+              className="mt-3 w-full resize-y rounded-xl border border-line bg-white p-4 text-sm leading-relaxed text-ink outline-none transition-colors placeholder:text-ink-muted focus:border-violet-400 focus:ring-4 focus:ring-violet-100 disabled:cursor-not-allowed disabled:bg-slate-50"
+            />
+            <div className="mt-3 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={() => setTranscript(topic.feedback.transcript)}
+                disabled={submitting}
+              >
+                <Sparkles size={15} />
+                填入示例转写
+              </Button>
+              <Button
+                onClick={() => void submitSpeaking(lastDuration || topic.speakSec)}
+                disabled={!transcript.trim() || submitting || !user}
+                className="sm:min-w-[160px]"
+              >
+                {submitting ? <Loader2 size={16} className="animate-spin" /> : <Send size={16} />}
+                {submitting ? 'AI 正在批改…' : '提交 AI 批改'}
+              </Button>
+            </div>
+            {!authLoading && !user && (
+              <p className="mt-3 text-xs text-ink-muted">登录后才能提交 AI 批改并保存历史报告。</p>
+            )}
+          </Card>
+
+          {submitting && (
+            <Card className="flex items-center gap-3 border-violet-100 bg-violet-soft/30 p-4">
+              <Loader2 size={20} className="shrink-0 animate-spin text-violetline" />
+              <div>
+                <p className="text-sm font-medium text-ink">AI 正在批改你的口语…</p>
+                <p className="mt-0.5 text-xs text-ink-soft">
+                  通常需要 10–30 秒，请保持页面打开，不要重复提交。
+                </p>
+              </div>
+            </Card>
+          )}
+
+          {submitError && !submitting && (
+            <Card className="border-rose-100 bg-rose-50/60 p-4">
+              <div className="flex items-start gap-3">
+                <AlertCircle size={20} className="mt-0.5 shrink-0 text-rose-500" />
+                <div className="min-w-0 flex-1">
+                  <p className="text-sm font-medium text-ink">批改失败</p>
+                  <p className="mt-0.5 text-xs leading-relaxed text-ink-soft">{submitError}</p>
+                </div>
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  onClick={retrySubmit}
+                  disabled={!transcript.trim() || submitting || !user}
+                >
+                  重试
+                </Button>
+              </div>
+            </Card>
+          )}
+
           {feedback ? (
             <FeedbackPanel
-              topic={topic}
+              topic={feedbackTopic}
               feedback={feedback}
               durationSec={lastDuration}
+              submittedAt={activeAttempt?.createdAt}
               onRetry={resetPractice}
             />
           ) : (
@@ -223,25 +580,44 @@ export function SpeakingPage() {
                 <Waves size={16} className="text-violetline" />
                 最近口语练习
               </h3>
-              <Badge tone="violet">{speakingAttempts.length} 次</Badge>
+              <Badge tone="violet">{recent.length} 次</Badge>
             </div>
             <ul className="mt-3 space-y-2">
-              {speakingAttempts.slice(0, 4).map((attempt) => (
-                <li key={attempt.id} className="flex items-center justify-between gap-3 rounded-xl border border-line px-3 py-2.5">
-                  <div className="min-w-0">
-                    <p className="truncate text-sm font-medium text-ink">{attempt.topicTitle}</p>
-                    <p className="mt-0.5 text-[11px] text-ink-muted">
-                      Part {attempt.part} · {formatDuration(attempt.durationSec)} · {formatDate(attempt.createdAt)}
-                    </p>
-                  </div>
-                  <span className="shrink-0 rounded-lg bg-violet-soft px-2 py-1 text-xs font-semibold tabular text-violetline">
-                    {attempt.feedback.overall.toFixed(1)}
-                  </span>
+              {recentLoading ? (
+                <li className="flex items-center justify-center gap-2 rounded-xl border border-dashed border-line px-3 py-6 text-xs text-ink-muted">
+                  <Loader2 size={14} className="animate-spin" />
+                  正在加载口语记录…
                 </li>
-              ))}
-              {!speakingAttempts.length && (
+              ) : (
+                recent.map((attempt) => (
+                  <li key={attempt.id}>
+                    <button
+                      type="button"
+                      onClick={() => loadAttempt(attempt)}
+                      disabled={submitting}
+                      className={cn(
+                        'flex w-full items-center justify-between gap-3 rounded-xl border px-3 py-2.5 text-left transition-colors disabled:cursor-not-allowed disabled:opacity-60',
+                        activeAttempt?.id === attempt.id
+                          ? 'border-violet-200 bg-violet-soft/50'
+                          : 'border-line hover:bg-slate-50',
+                      )}
+                    >
+                      <span className="min-w-0">
+                        <span className="block truncate text-sm font-medium text-ink">{attempt.topicTitle}</span>
+                        <span className="mt-0.5 block text-[11px] text-ink-muted">
+                          Part {attempt.part} · {formatDuration(attempt.durationSec)} · {formatDate(attempt.createdAt)}
+                        </span>
+                      </span>
+                      <span className="shrink-0 rounded-lg bg-violet-soft px-2 py-1 text-xs font-semibold tabular text-violetline">
+                        {attempt.feedback.overall.toFixed(1)}
+                      </span>
+                    </button>
+                  </li>
+                ))
+              )}
+              {!recentLoading && !recent.length && (
                 <li className="rounded-xl border border-dashed border-line px-3 py-6 text-center text-xs text-ink-muted">
-                  完成一次模拟作答后，记录会出现在这里。
+                  完成一次 AI 批改后，记录会出现在这里。
                 </li>
               )}
             </ul>
@@ -262,10 +638,12 @@ const waveBars = [34, 58, 42, 74, 52, 86, 46, 68, 38, 76, 56, 90, 48, 66, 36, 80
 
 function RecorderMock({
   topic,
+  busy,
   onFinish,
   onReset,
 }: {
   topic: SpeakingTopic
+  busy: boolean
   onFinish: (durationSec: number) => void
   onReset: () => void
 }) {
@@ -295,6 +673,7 @@ function RecorderMock({
   }, [phase, remaining, topic.speakSec, onFinish])
 
   const start = () => {
+    if (busy) return
     setElapsed(0)
     if (topic.prepSec > 0) {
       setPhase('prep')
@@ -306,7 +685,7 @@ function RecorderMock({
   }
 
   const finish = () => {
-    if (phase !== 'speaking') return
+    if (phase !== 'speaking' || busy) return
     const duration = Math.max(1, topic.speakSec - remaining)
     setElapsed(duration)
     setPhase('done')
@@ -314,6 +693,7 @@ function RecorderMock({
   }
 
   const reset = () => {
+    if (busy) return
     setPhase('idle')
     setRemaining(0)
     setElapsed(0)
@@ -365,7 +745,7 @@ function RecorderMock({
 
           <div className="mt-5 flex flex-wrap items-center justify-center gap-2">
             {phase === 'idle' && (
-              <Button variant="secondary" size="md" onClick={start} className="border-0 bg-white text-violetline hover:bg-violet-50">
+              <Button variant="secondary" size="md" onClick={start} disabled={busy} className="border-0 bg-white text-violetline hover:bg-violet-50">
                 <Play size={16} />
                 {topic.prepSec > 0 ? '开始准备' : '开始作答'}
               </Button>
@@ -378,6 +758,7 @@ function RecorderMock({
                   setPhase('speaking')
                   setRemaining(topic.speakSec)
                 }}
+                disabled={busy}
                 className="border-0 bg-white text-violetline hover:bg-violet-50"
               >
                 <ArrowRight size={16} />
@@ -385,7 +766,7 @@ function RecorderMock({
               </Button>
             )}
             {phase === 'speaking' && (
-              <Button variant="secondary" size="md" onClick={finish} className="border-0 bg-white text-violetline hover:bg-violet-50">
+              <Button variant="secondary" size="md" onClick={finish} disabled={busy} className="border-0 bg-white text-violetline hover:bg-violet-50">
                 <Square size={15} />
                 结束并生成反馈
               </Button>
@@ -396,7 +777,7 @@ function RecorderMock({
                   <Timer size={14} className="mr-1 inline" />
                   作答 {formatDuration(elapsed)}
                 </span>
-                <Button variant="secondary" size="md" onClick={reset} className="border-0 bg-white text-violetline hover:bg-violet-50">
+                <Button variant="secondary" size="md" onClick={reset} disabled={busy} className="border-0 bg-white text-violetline hover:bg-violet-50">
                   <RotateCcw size={15} />
                   再练一次
                 </Button>
@@ -424,11 +805,13 @@ function FeedbackPanel({
   topic,
   feedback,
   durationSec,
+  submittedAt,
   onRetry,
 }: {
   topic: SpeakingTopic
   feedback: SpeakingFeedback
   durationSec: number
+  submittedAt?: string
   onRetry: () => void
 }) {
   const scores = [
@@ -447,9 +830,12 @@ function FeedbackPanel({
             <span className="text-[10px] uppercase tracking-wide text-ink-muted">Band</span>
           </div>
           <div>
-            <Badge tone={scoreTone(feedback.overall)}>
-              {feedback.overall >= 7 ? '表达较自然' : feedback.overall >= 6 ? '基本连贯' : '继续练习'}
-            </Badge>
+            <div className="flex flex-wrap items-center gap-2">
+              <Badge tone={scoreTone(feedback.overall)}>
+                {feedback.overall >= 7 ? '表达较自然' : feedback.overall >= 6 ? '基本连贯' : '继续练习'}
+              </Badge>
+              {submittedAt && <span className="text-xs text-ink-muted">{formatDate(submittedAt)}</span>}
+            </div>
             <h2 className="mt-1 text-lg font-semibold text-ink">{topic.title}</h2>
             <p className="mt-0.5 text-xs text-ink-muted">
               Part {topic.part} · 作答 {formatDuration(durationSec)}
@@ -476,7 +862,9 @@ function FeedbackPanel({
           ))}
           <div className="rounded-xl border border-line bg-slate-50 px-3 py-2.5">
             <p className="text-[11px] font-medium text-ink-muted">模拟转写</p>
-            <p className="mt-1 text-xs leading-relaxed text-ink-soft">{feedback.transcript}</p>
+            <p className="mt-1 whitespace-pre-wrap text-xs leading-relaxed text-ink-soft">
+              {feedback.transcript.trim() || '（本次未返回转写文本）'}
+            </p>
           </div>
         </div>
 
@@ -513,7 +901,7 @@ function FeedbackPanel({
       </div>
 
       <div className="border-t border-line bg-slate-50/50 px-5 py-3 text-xs text-ink-muted md:px-6">
-        反馈为本地预置内容，用于展示评分维度；阶段一不进行语音识别或自动评分。
+        反馈由 AI 根据转写文本生成；发音维度基于文字推测，仅供参考，不代表官方分数。
       </div>
     </Card>
   )

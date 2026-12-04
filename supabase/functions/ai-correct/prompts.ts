@@ -68,4 +68,31 @@ JSON 结构：
   "highlights": ["中文亮点"],
   "improvements": ["中文改进建议"]
 }
-评分范围 0–9，允许 0.5 分档；评语用中文。`
+评分范围 0–9，允许 0.5 分档；评语用中文。
+硬性要求：
+1. overall 是四项的综合分，不是简单平均，可按整体表达质量微调。
+2. transcript 必须原样回显用户提供的转写文本，不得改写、翻译或省略。
+3. highlights 2–4 条，写具体的表达亮点；improvements 3–5 条，写可执行的改进建议。
+4. 发音维度基于转写中的拼写、连读与常见发音问题推测，在建议中说明是推测。
+5. 字段一个都不能少、不能改名。`
+
+export interface SpeakingPromptParams {
+  topicId: string
+  transcript: string
+  durationSec: number
+}
+
+export const buildSpeakingUserPrompt = ({
+  topicId,
+  transcript,
+  durationSec,
+}: SpeakingPromptParams) => `请批改下面这段雅思口语作答的转写文本。只返回约定的 JSON，不要输出其他内容。
+
+话题编号：${topicId}
+模拟作答时长：${durationSec} 秒（若明显偏短或超时，请在 improvements 中提醒）
+转写原文：
+"""
+${transcript}
+"""
+
+请按雅思口语四项标准评分，并在 transcript 字段原样回显上面的转写原文。`
