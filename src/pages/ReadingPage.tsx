@@ -28,7 +28,6 @@ type MobileView = 'passage' | 'questions'
 
 export function ReadingPage() {
   const { setId = '' } = useParams()
-  const seedSet = readingById[setId]
   const [set, setSet] = useState<QuestionSet | null>(null)
   const [persisted, setPersisted] = useState(false)
   const [loading, setLoading] = useState(true)
@@ -42,13 +41,13 @@ export function ReadingPage() {
     fetchReadingSetById(setId)
       .then((remoteSet) => {
         if (!active) return
-        setSet(remoteSet ?? seedSet ?? null)
+        setSet(remoteSet ?? readingById[setId] ?? null)
         setPersisted(Boolean(remoteSet))
       })
       .catch((error: unknown) => {
         console.error('加载阅读题集失败：', error)
         if (active) {
-          setSet(seedSet ?? null)
+          setSet(readingById[setId] ?? null)
           setPersisted(false)
         }
       })
@@ -59,7 +58,7 @@ export function ReadingPage() {
     return () => {
       active = false
     }
-  }, [setId, seedSet])
+  }, [setId])
 
   if (loading) {
     return (
