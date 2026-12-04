@@ -37,9 +37,9 @@
 
 【T05】题库数据层改造与筛选
 ----------------------------------------
-请阅读 SPEC.md §3.3 与 §6.2，实现 T05：题库数据层改造与筛选。
-创建 src/lib/mappers.ts 处理数据库行与前端类型的映射（重点 grp↔group）；把 src/data/listening.ts、reading.ts、writing.ts、speaking.ts 从静态假数据改为从 Supabase 查询的函数，保持原有导出签名；改造 src/pages/Bank.tsx 使用新数据源，保留现有筛选交互与 EmptyState。
-约束：页面组件不直接写 SQL；类型严格，禁止 any；保留阶段一视觉。
+请阅读 SPEC.md §3.3 与 §6.2，实现 T05：题库数据层改造与筛选。数据库结构以执行完 0001_init.sql + 0002_content_fields.sql 后的最终定义为准，question_sets 已含 title_en / audio / passage，questions 已含 group_hint。
+创建 src/lib/mappers.ts 处理数据库行与前端类型的映射（grp↔group、group_hint↔groupHint、title_en↔titleEn、audio / passage 原样映射，缺值时给类型安全的默认值）；把 src/data/listening.ts、reading.ts、writing.ts、speaking.ts 从静态假数据改为从 Supabase 查询的函数，保持原有导出签名；改造 src/pages/BankPage.tsx（工单正文里的 Bank.tsx 是笔误，实际文件名是 BankPage.tsx）使用新数据源，保留现有筛选交互与 EmptyState。
+约束：页面组件不直接写 SQL；类型严格，禁止 any；保留阶段一视觉；不改 AdminPage。
 完成后跑 npm run build，并说明我会怎样在 Supabase 里插入一条测试数据来验证。
 
 【T06】后台 CSV 导入

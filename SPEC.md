@@ -144,10 +144,13 @@ create table public.question_sets (
   id uuid primary key default gen_random_uuid(),
   subject text not null check (subject in ('listening','reading','writing','speaking')),
   title text not null,
+  title_en text,
   type_label text,
   difficulty text check (difficulty in ('easy','medium','hard')),
   duration_min int,
   description text,
+  audio jsonb,                    -- {durationSec, sections[]}，对应前端 QuestionSet.audio
+  passage jsonb,                  -- {title, paragraphs[]}，对应前端 QuestionSet.passage
   created_by uuid references public.profiles(id),
   created_at timestamptz not null default now()
 );
@@ -158,6 +161,7 @@ create table public.questions (
   set_id uuid not null references public.question_sets(id) on delete cascade,
   "index" int not null,
   grp text,                       -- 对应现有类型 group，如 "Questions 1–4"
+  group_hint text,                -- 对应前端 Question.groupHint
   type text not null check (type in ('single','multiple','fill')),
   stem text not null,
   options jsonb,                  -- [{label:'A',text:'...'}]
@@ -220,6 +224,8 @@ create table public.ai_usage (
 );
 create index ai_usage_user_time on public.ai_usage(user_id, created_at desc);
 ```
+
+> **迁移说明**：`0001_init.sql` 已执行，后续补充的 `title_en` / `audio` / `passage` / `group_hint` 四个字段由 `supabase/migrations/0002_content_fields.sql` 增量添加，需在 Supabase Dashboard 再执行一次。上方字段定义是执行完 0001 + 0002 后的最终结构。
 
 ### 3.3 与现有 TypeScript 类型的映射
 
