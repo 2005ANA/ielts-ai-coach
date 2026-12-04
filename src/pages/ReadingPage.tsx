@@ -1,7 +1,8 @@
-import { useCallback, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { BookOpen, ListChecks } from 'lucide-react'
-import { readingById } from '../data/reading'
+import type { QuestionSet } from '../types'
+import { fetchReadingSetById, readingById } from '../data/reading'
 import { useAppState } from '../context/AppStateContext'
 import { buildAttemptRecord } from '../lib/score'
 import { useCountdown } from '../hooks/useCountdown'
@@ -25,7 +26,47 @@ type MobileView = 'passage' | 'questions'
 
 export function ReadingPage() {
   const { setId = '' } = useParams()
-  const set = readingById[setId]
+  const seedSet = readingById[setId]
+  const [set, setSet] = useState<QuestionSet | null>(null)
+  const [loading, setLoading] = useState(true)
+
+  useEffect(() => {
+    let active = true
+    setLoading(true)
+    setSet(null)
+
+    fetchReadingSetById(setId)
+      .then((remoteSet) => {
+        if (active) setSet(remoteSet ?? seedSet ?? null)
+      })
+      .catch((error: unknown) => {
+        console.error('加载阅读题集失败：', error)
+        if (active) setSet(seedSet ?? null)
+      })
+      .finally(() => {
+        if (active) setLoading(false)
+      })
+
+    return () => {
+      active = false
+    }
+  }, [setId, seedSet])
+
+  if (loading) {
+    return (
+      <div className="flex min-h-[60dvh] flex-col items-center justify-center text-center">
+        <span className="h-8 w-8 animate-spin rounded-full border-2 border-slate-200 border-t-brand" />
+        <p className="mt-4 text-sm text-ink-muted">正在加载阅读题集…</p>
+      </div>
+    )
+  }
+
+  if (!set) return <NotFoundPage />
+
+  return <ReadingSession set={set} />
+}
+
+function ReadingSession({ set }: { set: QuestionSet }) {
   const navigate = useNavigate()
   const { addAttempt } = useAppState()
 
@@ -50,8 +91,6 @@ export function ReadingPage() {
   }, [set, answers, totalSeconds, addAttempt, navigate])
 
   const countdown = useCountdown(totalSeconds, { autoStart: true, onComplete: submit })
-
-  if (!set) return <NotFoundPage />
 
   const answeredCount = set.questions.filter((question) => answeredValue(answers[question.id])).length
   const remaining = set.questions.length - answeredCount

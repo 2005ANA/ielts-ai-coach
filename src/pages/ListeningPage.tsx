@@ -1,8 +1,8 @@
-import { useCallback, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { Headphones, ListChecks } from 'lucide-react'
-import type { QuestionSet, SubjectId } from '../types'
-import { listeningById } from '../data/listening'
+import type { QuestionSet } from '../types'
+import { fetchListeningSetById, listeningById } from '../data/listening'
 import { useAppState } from '../context/AppStateContext'
 import { buildAttemptRecord } from '../lib/score'
 import { useCountdown } from '../hooks/useCountdown'
@@ -23,7 +23,47 @@ const answeredValue = (value: string | string[] | undefined) =>
 
 export function ListeningPage() {
   const { setId = '' } = useParams()
-  const set = listeningById[setId]
+  const seedSet = listeningById[setId]
+  const [set, setSet] = useState<QuestionSet | null>(null)
+  const [loading, setLoading] = useState(true)
+
+  useEffect(() => {
+    let active = true
+    setLoading(true)
+    setSet(null)
+
+    fetchListeningSetById(setId)
+      .then((remoteSet) => {
+        if (active) setSet(remoteSet ?? seedSet ?? null)
+      })
+      .catch((error: unknown) => {
+        console.error('加载听力题集失败：', error)
+        if (active) setSet(seedSet ?? null)
+      })
+      .finally(() => {
+        if (active) setLoading(false)
+      })
+
+    return () => {
+      active = false
+    }
+  }, [setId, seedSet])
+
+  if (loading) {
+    return (
+      <div className="flex min-h-[60dvh] flex-col items-center justify-center text-center">
+        <span className="h-8 w-8 animate-spin rounded-full border-2 border-slate-200 border-t-brand" />
+        <p className="mt-4 text-sm text-ink-muted">正在加载听力题集…</p>
+      </div>
+    )
+  }
+
+  if (!set) return <NotFoundPage />
+
+  return <ListeningSession set={set} />
+}
+
+function ListeningSession({ set }: { set: QuestionSet }) {
   const navigate = useNavigate()
   const { addAttempt } = useAppState()
 
@@ -48,8 +88,6 @@ export function ListeningPage() {
   }, [set, answers, totalSeconds, addAttempt, navigate])
 
   const countdown = useCountdown(totalSeconds, { autoStart: true, onComplete: submit })
-
-  if (!set) return <NotFoundPage />
 
   const answeredCount = set.questions.filter((question) => answeredValue(answers[question.id])).length
   const remaining = set.questions.length - answeredCount

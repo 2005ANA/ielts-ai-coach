@@ -20,3 +20,8 @@ export async function fetchListeningSets(): Promise<QuestionSet[]> {
 
   return (data ?? []).map(mapQuestionSetRow)
 }
+
+export async function fetchListeningSetById(setId: string): Promise<QuestionSet | null> {
+  const sets = await fetchListeningSets()
+  return sets.find((set) => set.id === setId) ?? null
+}
