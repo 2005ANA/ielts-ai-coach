@@ -1,39 +1,163 @@
+import { useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
-import { ArrowRight, CheckCircle2, FileQuestion, RotateCcw } from 'lucide-react'
-import { useAppState } from '../context/AppStateContext'
-import { listeningById } from '../data/listening'
-import { readingById } from '../data/reading'
-import { isCorrect } from '../lib/score'
+import { AlertCircle, ArrowRight, CheckCircle2, FileQuestion, RotateCcw } from 'lucide-react'
+import type { AttemptRecord, QuestionSet } from '../types'
+import { useAuth } from '../context/AuthContext'
+import { fetchAttemptById } from '../data/attempts'
+import { fetchListeningSetById } from '../data/listening'
+import { fetchReadingSetById } from '../data/reading'
+import { questionFromWrong, rehydrateAttempt } from '../lib/attempts'
 import { PageHeader } from '../components/layout/PageHeader'
 import { ResultSummary } from '../components/practice/ResultSummary'
 import { ExplanationCard } from '../components/practice/ExplanationCard'
 import { Button, buttonClass } from '../components/ui/Button'
 import { Card } from '../components/ui/Card'
 import { EmptyState } from '../components/ui/EmptyState'
-import { NotFoundPage } from './NotFoundPage'
+
+type LoadStatus = 'loading' | 'ready' | 'missing' | 'error'
 
 export function ResultPage() {
-  const { attemptId } = useParams()
-  const { attempts } = useAppState()
-  const attempt = attempts.find((item) => item.id === attemptId)
+  const { attemptId = '' } = useParams()
+  const { user, loading: authLoading } = useAuth()
 
-  if (!attempt) return <NotFoundPage />
+  const [status, setStatus] = useState<LoadStatus>('loading')
+  const [attempt, setAttempt] = useState<AttemptRecord | null>(null)
+  const [set, setSet] = useState<QuestionSet | null>(null)
+  const [errorMessage, setErrorMessage] = useState('')
 
-  const set =
-    attempt.subject === 'listening'
-      ? listeningById[attempt.setId]
-      : readingById[attempt.setId]
+  useEffect(() => {
+    let active = true
 
-  const wrongCount = set
-    ? set.questions.filter((question) => !isCorrect(question, attempt.answers[question.id])).length
-    : attempt.wrong.length
+    setStatus('loading')
+    setAttempt(null)
+    setSet(null)
+    setErrorMessage('')
+
+    if (!attemptId) {
+      setStatus('missing')
+      return
+    }
+    if (authLoading) return
+    if (!user) {
+      setStatus('missing')
+      return
+    }
+
+    const load = async () => {
+      try {
+        const stored = await fetchAttemptById(attemptId, user.id)
+        if (!active) return
+        if (!stored) {
+          setStatus('missing')
+          return
+        }
+
+        let questionSet: QuestionSet | null = null
+        try {
+          questionSet =
+            stored.subject === 'listening'
+              ? await fetchListeningSetById(stored.setId)
+              : await fetchReadingSetById(stored.setId)
+        } catch (error) {
+          console.error('加载原题失败：', error)
+        }
+        if (!active) return
+
+        setSet(questionSet)
+        setAttempt(rehydrateAttempt(stored, questionSet))
+        setStatus('ready')
+      } catch (error) {
+        console.error('加载练习结果失败：', error)
+        if (!active) return
+        setErrorMessage(error instanceof Error ? error.message : '加载练习结果失败，请稍后重试')
+        setStatus('error')
+      }
+    }
+
+    void load()
+
+    return () => {
+      active = false
+    }
+  }, [attemptId, user, authLoading])
+
+  if (status === 'loading') {
+    return (
+      <div className="flex min-h-[60dvh] flex-col items-center justify-center text-center">
+        <span className="h-8 w-8 animate-spin rounded-full border-2 border-slate-200 border-t-brand" />
+        <p className="mt-4 text-sm text-ink-muted">正在加载练习结果…</p>
+      </div>
+    )
+  }
+
+  if (status === 'missing') {
+    return (
+      <div>
+        <PageHeader
+          eyebrow="练习结果"
+          title="查看练习报告"
+          description="按练习记录回看分数与逐题解析。"
+          backTo="/profile"
+          backLabel="返回个人中心"
+          actions={
+            <Link to="/bank/listening" className={buttonClass('primary', 'md')}>
+              去题库练习
+              <ArrowRight size={16} />
+            </Link>
+          }
+        />
+        <EmptyState
+          className="mt-6"
+          icon={<FileQuestion size={22} />}
+          title="没有找到这份练习记录"
+          description="记录不存在、已被删除，或不属于当前登录账号。请从练习记录或题库重新进入。"
+          action={
+            <Link to="/profile" className={buttonClass('secondary', 'md')}>
+              查看学习记录
+              <ArrowRight size={16} />
+            </Link>
+          }
+        />
+      </div>
+    )
+  }
+
+  if (status === 'error' || !attempt) {
+    return (
+      <div>
+        <PageHeader
+          eyebrow="练习结果"
+          title="查看练习报告"
+          description="按练习记录回看分数与逐题解析。"
+          backTo="/profile"
+          backLabel="返回个人中心"
+        />
+        <EmptyState
+          className="mt-6"
+          icon={<AlertCircle size={22} />}
+          title="练习记录加载失败"
+          description={errorMessage || '网络可能不稳定，请稍后重试。'}
+          action={
+            <Link to="/profile" className={buttonClass('secondary', 'md')}>
+              返回个人中心
+              <ArrowRight size={16} />
+            </Link>
+          }
+        />
+      </div>
+    )
+  }
+
+  const wrongCount = attempt.wrong.length
+  const setQuestionIds = new Set((set?.questions ?? []).map((question) => question.id))
+  const detachedWrong = attempt.wrong.filter((wrong) => !setQuestionIds.has(wrong.questionId))
 
   return (
     <div>
       <PageHeader
         eyebrow="练习结果"
         title="本次练习报告"
-        description="逐题查看你的作答、正确答案与解析。所有判分均在浏览器本地完成。"
+        description="逐题查看你的作答、正确答案与解析。分数与作答来自你的练习记录。"
         backTo={`/bank/${attempt.subject}`}
         backLabel="返回题库"
         actions={
@@ -63,7 +187,7 @@ export function ResultPage() {
         </Button>
       </div>
 
-      {wrongCount === 0 && (
+      {wrongCount === 0 && set && (
         <Card className="mt-4 flex items-center gap-3 border-emerald-100 bg-accent-soft/50 p-4">
           <CheckCircle2 size={20} className="shrink-0 text-emerald-600" />
           <p className="text-sm text-ink-soft">
@@ -81,13 +205,38 @@ export function ResultPage() {
               given={attempt.answers[question.id]}
             />
           ))}
+          {detachedWrong.map((wrong) => (
+            <ExplanationCard
+              key={wrong.questionId}
+              question={questionFromWrong(wrong)}
+              given={attempt.answers[wrong.questionId]}
+            />
+          ))}
         </div>
+      ) : wrongCount > 0 ? (
+        <>
+          <Card className="mt-4 flex items-center gap-3 border-amber-100 bg-warn-soft/40 p-4">
+            <FileQuestion size={20} className="shrink-0 text-amber-500" />
+            <p className="text-sm text-ink-soft">
+              原题已从题库移除，无法显示完整题干与解析，以下按练习记录中的错题信息展示。
+            </p>
+          </Card>
+          <div className="mt-5 space-y-3">
+            {attempt.wrong.map((wrong) => (
+              <ExplanationCard
+                key={wrong.questionId}
+                question={questionFromWrong(wrong)}
+                given={attempt.answers[wrong.questionId]}
+              />
+            ))}
+          </div>
+        </>
       ) : (
         <EmptyState
           className="mt-5"
           icon={<FileQuestion size={22} />}
           title="找不到原题内容"
-          description="这份记录对应的套题不在本地假数据中，仍可在答题记录里查看分数。"
+          description="这份记录对应的套题已不在题库中，仍可在个人中心查看分数与正确率。"
           action={
             <Link to="/profile" className={buttonClass('secondary', 'md')}>
               查看学习记录

@@ -218,6 +218,76 @@ export function mapAttemptToRow(record: AttemptRecord, userId: string): AttemptI
   }
 }
 
+export interface AttemptRow {
+  id: string
+  user_id: string
+  subject: string
+  set_id: string
+  score: number
+  total: number
+  accuracy: number | string
+  duration_sec: number
+  answers: unknown
+  finished_at: string
+}
+
+export interface AttemptAnswerDetail {
+  questionId: string
+  yourAnswer: string | string[]
+  correct: boolean
+}
+
+export interface StoredAttempt {
+  id: string
+  userId: string
+  subject: AttemptRecord['subject']
+  setId: string
+  score: number
+  total: number
+  accuracy: number
+  durationSec: number
+  answers: AttemptAnswerDetail[]
+  finishedAt: string
+}
+
+const toAnswerValue = (value: unknown): string | string[] => {
+  if (typeof value === 'string') return value
+  if (Array.isArray(value)) {
+    return value.filter((item): item is string => typeof item === 'string')
+  }
+  return ''
+}
+
+const toAnswerDetails = (value: unknown): AttemptAnswerDetail[] => {
+  if (!Array.isArray(value)) return []
+
+  const details: AttemptAnswerDetail[] = []
+  value.forEach((item) => {
+    if (!isRecord(item) || typeof item.questionId !== 'string') return
+    details.push({
+      questionId: item.questionId,
+      yourAnswer: toAnswerValue(item.yourAnswer),
+      correct: item.correct === true,
+    })
+  })
+  return details
+}
+
+export function mapAttemptRow(row: AttemptRow): StoredAttempt {
+  return {
+    id: row.id,
+    userId: row.user_id,
+    subject: row.subject === 'reading' ? 'reading' : 'listening',
+    setId: row.set_id,
+    score: row.score,
+    total: row.total,
+    accuracy: Number(row.accuracy),
+    durationSec: row.duration_sec,
+    answers: toAnswerDetails(row.answers),
+    finishedAt: row.finished_at,
+  }
+}
+
 export function mapSpeakingTopicRow(row: QuestionSetRow): SpeakingTopic {
   const part = resolveSpeakingPart(row.type_label)
   const timing = speakingTiming[part]
