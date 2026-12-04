@@ -56,11 +56,22 @@ export const bandFromAccuracy = (accuracy: number) => {
   return table.find(([limit]) => accuracy >= limit)?.[1] ?? 4
 }
 
-export const gradeSet = (set: QuestionSet, answers: Record<string, string | string[]>) => {
+export interface GradeResult {
+  score: number
+  total: number
+  accuracy: number
+  band: number
+  wrong: WrongAnswer[]
+}
+
+export const gradeQuestions = (
+  questions: readonly Question[],
+  answers: Record<string, string | string[]>,
+): GradeResult => {
   let score = 0
   const wrong: WrongAnswer[] = []
 
-  set.questions.forEach((question) => {
+  questions.forEach((question) => {
     const given = answers[question.id]
     if (isCorrect(question, given)) {
       score += 1
@@ -77,7 +88,7 @@ export const gradeSet = (set: QuestionSet, answers: Record<string, string | stri
     }
   })
 
-  const total = set.questions.length
+  const total = questions.length
   const accuracy = total ? score / total : 0
 
   return {
@@ -94,7 +105,7 @@ export const buildAttemptRecord = (
   answers: Record<string, string | string[]>,
   durationSec: number,
 ): AttemptRecord => {
-  const result = gradeSet(set, answers)
+  const result = gradeQuestions(set.questions, answers)
   return {
     id: `att-${Date.now().toString(36)}`,
     subject: set.subject,

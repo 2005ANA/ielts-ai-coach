@@ -3,7 +3,7 @@ import { listeningSets } from './listening'
 import { readingSets } from './reading'
 import { speakingTopics } from './speaking'
 import { sampleEssays, writingPrompts } from './writing'
-import { buildBandReport, gradeSet } from '../lib/score'
+import { buildBandReport, gradeQuestions } from '../lib/score'
 
 const allSets = [...listeningSets, ...readingSets]
 const setById = Object.fromEntries(allSets.map((s) => [s.id, s]))
@@ -43,7 +43,7 @@ const seedAttempt = (
     }
   })
 
-  const result = gradeSet(set, answers)
+  const result = gradeQuestions(set.questions, answers)
 
   return {
     id,

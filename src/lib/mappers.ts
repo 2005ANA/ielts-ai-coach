@@ -1,4 +1,5 @@
 import type {
+  AttemptRecord,
   Difficulty,
   Question,
   QuestionOption,
@@ -177,6 +178,45 @@ const emptyFeedback = (): SpeakingFeedback => ({
   highlights: [],
   improvements: [],
 })
+
+export interface AttemptAnswerRow {
+  questionId: string
+  yourAnswer: string | string[]
+  correct: boolean
+}
+
+export interface AttemptInsertRow {
+  user_id: string
+  subject: AttemptRecord['subject']
+  set_id: string
+  score: number
+  total: number
+  accuracy: number
+  duration_sec: number
+  answers: AttemptAnswerRow[]
+  finished_at: string
+}
+
+export function mapAttemptToRow(record: AttemptRecord, userId: string): AttemptInsertRow {
+  const wrongIds = new Set(record.wrong.map((item) => item.questionId))
+  const questionIds = [...new Set([...Object.keys(record.answers), ...wrongIds])]
+
+  return {
+    user_id: userId,
+    subject: record.subject,
+    set_id: record.setId,
+    score: record.score,
+    total: record.total,
+    accuracy: record.accuracy,
+    duration_sec: record.durationSec,
+    answers: questionIds.map((questionId) => ({
+      questionId,
+      yourAnswer: record.answers[questionId] ?? '',
+      correct: !wrongIds.has(questionId),
+    })),
+    finished_at: record.finishedAt,
+  }
+}
 
 export function mapSpeakingTopicRow(row: QuestionSetRow): SpeakingTopic {
   const part = resolveSpeakingPart(row.type_label)

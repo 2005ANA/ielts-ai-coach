@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
-import { BookOpen, ListChecks } from 'lucide-react'
+import { AlertCircle, BookOpen, ListChecks } from 'lucide-react'
 import type { QuestionSet } from '../types'
 import { fetchReadingSetById, readingById } from '../data/reading'
+import { createAttempt } from '../data/attempts'
 import { useAppState } from '../context/AppStateContext'
+import { useAuth } from '../context/AuthContext'
 import { buildAttemptRecord } from '../lib/score'
 import { useCountdown } from '../hooks/useCountdown'
 import { PageHeader } from '../components/layout/PageHeader'
@@ -28,20 +30,27 @@ export function ReadingPage() {
   const { setId = '' } = useParams()
   const seedSet = readingById[setId]
   const [set, setSet] = useState<QuestionSet | null>(null)
+  const [persisted, setPersisted] = useState(false)
   const [loading, setLoading] = useState(true)
 
   useEffect(() => {
     let active = true
     setLoading(true)
     setSet(null)
+    setPersisted(false)
 
     fetchReadingSetById(setId)
       .then((remoteSet) => {
-        if (active) setSet(remoteSet ?? seedSet ?? null)
+        if (!active) return
+        setSet(remoteSet ?? seedSet ?? null)
+        setPersisted(Boolean(remoteSet))
       })
       .catch((error: unknown) => {
         console.error('加载阅读题集失败：', error)
-        if (active) setSet(seedSet ?? null)
+        if (active) {
+          setSet(seedSet ?? null)
+          setPersisted(false)
+        }
       })
       .finally(() => {
         if (active) setLoading(false)
@@ -63,32 +72,61 @@ export function ReadingPage() {
 
   if (!set) return <NotFoundPage />
 
-  return <ReadingSession set={set} />
+  return <ReadingSession set={set} persisted={persisted} />
 }
 
-function ReadingSession({ set }: { set: QuestionSet }) {
+function ReadingSession({ set, persisted }: { set: QuestionSet; persisted: boolean }) {
   const navigate = useNavigate()
   const { addAttempt } = useAppState()
+  const { user } = useAuth()
 
   const [answers, setAnswers] = useState<Record<string, string | string[]>>({})
   const [confirmOpen, setConfirmOpen] = useState(false)
   const [view, setView] = useState<MobileView>('passage')
+  const [submitting, setSubmitting] = useState(false)
+  const [submitError, setSubmitError] = useState<string | null>(null)
   const submittedRef = useRef(false)
   const startedAtRef = useRef(Date.now())
 
   const totalSeconds = (set?.durationMin ?? 20) * 60
 
-  const submit = useCallback(() => {
+  const submit = useCallback(async () => {
     if (!set || submittedRef.current) return
     submittedRef.current = true
+    setSubmitError(null)
     const durationSec = Math.min(
       totalSeconds,
       Math.max(1, Math.round((Date.now() - startedAtRef.current) / 1000)),
     )
-    const attempt = buildAttemptRecord(set, answers, durationSec)
-    addAttempt(attempt)
-    navigate(`/results/${attempt.id}`)
-  }, [set, answers, totalSeconds, addAttempt, navigate])
+    const record = buildAttemptRecord(set, answers, durationSec)
+
+    if (!persisted) {
+      // 阶段一本地题集没有数据库行，无法满足 attempts.set_id 外键；T08 前先保留本地记录
+      addAttempt(record)
+      navigate(`/results/${record.id}`)
+      return
+    }
+
+    if (!user) {
+      submittedRef.current = false
+      setSubmitError('登录状态已失效，请重新登录后再交卷')
+      return
+    }
+
+    setSubmitting(true)
+    try {
+      const attemptId = await createAttempt(record, user.id)
+      // T08 前的临时兼容：结果页仍从本地记录读取，T08 会改为按 attemptId 查数据库
+      addAttempt({ ...record, id: attemptId })
+      navigate(`/results/${attemptId}`)
+    } catch (error) {
+      console.error('交卷失败：', error)
+      submittedRef.current = false
+      setSubmitError(error instanceof Error ? error.message : '保存做题记录失败，请稍后重试')
+    } finally {
+      setSubmitting(false)
+    }
+  }, [set, answers, totalSeconds, persisted, user, addAttempt, navigate])
 
   const countdown = useCountdown(totalSeconds, { autoStart: true, onComplete: submit })
 
@@ -123,8 +161,8 @@ function ReadingSession({ set }: { set: QuestionSet }) {
               urgent={countdown.isUrgent}
               onToggle={countdown.toggle}
             />
-            <Button className="hidden lg:inline-flex" onClick={requestSubmit}>
-              交卷
+            <Button className="hidden lg:inline-flex" onClick={requestSubmit} disabled={submitting}>
+              {submitting ? '保存中…' : '交卷'}
             </Button>
           </div>
         }
@@ -142,6 +180,13 @@ function ReadingSession({ set }: { set: QuestionSet }) {
           阅读文章与题目同屏或切换，适配平板
         </span>
       </div>
+
+      {submitError && (
+        <div className="mb-4 flex items-start gap-2 rounded-xl border border-rose-100 bg-danger-soft/40 px-3 py-2.5 text-sm text-danger">
+          <AlertCircle size={17} className="mt-0.5 shrink-0" />
+          <span>{submitError}</span>
+        </div>
+      )}
 
       <div className="mb-4 lg:hidden">
         <Tabs
@@ -189,8 +234,8 @@ function ReadingSession({ set }: { set: QuestionSet }) {
           <div className="text-sm text-ink-soft">
             已答 <span className="font-semibold tabular text-ink">{answeredCount}</span> / {set.questions.length}
           </div>
-          <Button className="ml-auto" onClick={requestSubmit}>
-            交卷
+          <Button className="ml-auto" onClick={requestSubmit} disabled={submitting}>
+            {submitting ? '保存中…' : '交卷'}
           </Button>
         </div>
       </div>
