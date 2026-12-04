@@ -1,0 +1,200 @@
+import type {
+  Difficulty,
+  Question,
+  QuestionOption,
+  QuestionSet,
+  QuestionType,
+  SpeakingFeedback,
+  SpeakingTopic,
+  WritingTaskPrompt,
+} from '../types'
+
+export interface QuestionRow {
+  id: string
+  set_id: string
+  index: number
+  grp: string | null
+  group_hint: string | null
+  type: string
+  stem: string
+  options: unknown
+  answer: unknown
+  explanation: string | null
+  tag: string | null
+}
+
+export interface QuestionSetRow {
+  id: string
+  subject: string
+  title: string
+  title_en: string | null
+  type_label: string | null
+  difficulty: string | null
+  duration_min: number | null
+  description: string | null
+  audio: unknown
+  passage: unknown
+  created_by: string | null
+  created_at: string
+  questions?: QuestionRow[] | null
+}
+
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null
+
+const questionTypes: readonly QuestionType[] = ['single', 'multiple', 'fill', 'tfng']
+
+const toQuestionType = (value: string): QuestionType =>
+  questionTypes.some((type) => type === value) ? (value as QuestionType) : 'fill'
+
+const toDifficulty = (value: string | null): Difficulty =>
+  value === 'easy' || value === 'hard' ? value : 'medium'
+
+const toOptions = (value: unknown): QuestionOption[] | undefined => {
+  if (!Array.isArray(value)) return undefined
+  const options: QuestionOption[] = []
+  for (const item of value) {
+    if (!isRecord(item)) continue
+    if (typeof item.label !== 'string' || typeof item.text !== 'string') continue
+    options.push({ label: item.label, text: item.text })
+  }
+  return options.length ? options : undefined
+}
+
+const toAnswer = (value: unknown): string | string[] => {
+  if (typeof value === 'string') return value
+  if (!Array.isArray(value)) return ''
+  const answers: string[] = []
+  for (const item of value) {
+    if (typeof item !== 'string') return ''
+    answers.push(item)
+  }
+  return answers
+}
+
+const toAudio = (value: unknown): QuestionSet['audio'] => {
+  if (!isRecord(value)) return undefined
+  if (typeof value.durationSec !== 'number' || !Array.isArray(value.sections)) return undefined
+  const sections: { label: string; startSec: number }[] = []
+  for (const item of value.sections) {
+    if (!isRecord(item)) continue
+    if (typeof item.label !== 'string' || typeof item.startSec !== 'number') continue
+    sections.push({ label: item.label, startSec: item.startSec })
+  }
+  return { durationSec: value.durationSec, sections }
+}
+
+const toPassage = (value: unknown): QuestionSet['passage'] => {
+  if (!isRecord(value)) return undefined
+  if (typeof value.title !== 'string' || !Array.isArray(value.paragraphs)) return undefined
+  const paragraphs: { id: string; heading: string; text: string }[] = []
+  for (const item of value.paragraphs) {
+    if (!isRecord(item)) continue
+    if (
+      typeof item.id !== 'string' ||
+      typeof item.heading !== 'string' ||
+      typeof item.text !== 'string'
+    ) {
+      continue
+    }
+    paragraphs.push({ id: item.id, heading: item.heading, text: item.text })
+  }
+  return { title: value.title, paragraphs }
+}
+
+export function mapQuestionRow(row: QuestionRow): Question {
+  return {
+    id: row.id,
+    index: row.index,
+    group: row.grp ?? undefined,
+    groupHint: row.group_hint ?? undefined,
+    type: toQuestionType(row.type),
+    stem: row.stem,
+    options: toOptions(row.options),
+    answer: toAnswer(row.answer),
+    explanation: row.explanation ?? '',
+    tag: row.tag ?? '',
+  }
+}
+
+const mapQuestions = (rows: QuestionRow[] | null | undefined): Question[] =>
+  [...(rows ?? [])].sort((a, b) => a.index - b.index).map(mapQuestionRow)
+
+export function mapQuestionSetRow(row: QuestionSetRow): QuestionSet {
+  return {
+    id: row.id,
+    subject: row.subject === 'reading' ? 'reading' : 'listening',
+    title: row.title,
+    titleEn: row.title_en ?? row.title,
+    typeLabel: row.type_label ?? '练习',
+    difficulty: toDifficulty(row.difficulty),
+    durationMin: row.duration_min ?? 20,
+    description: row.description ?? '',
+    audio: toAudio(row.audio),
+    passage: toPassage(row.passage),
+    questions: mapQuestions(row.questions),
+  }
+}
+
+const resolveWritingTask = (typeLabel: string | null): 'task1' | 'task2' =>
+  typeLabel !== null && /task\s*1/i.test(typeLabel) ? 'task1' : 'task2'
+
+export function mapWritingPromptRow(row: QuestionSetRow): WritingTaskPrompt {
+  const task = resolveWritingTask(row.type_label)
+  const questions = [...(row.questions ?? [])].sort((a, b) => a.index - b.index)
+  const firstStem = questions[0]?.stem
+  return {
+    id: row.id,
+    task,
+    title: row.title,
+    prompt: row.description ?? firstStem ?? row.title,
+    chartHint: undefined,
+    minWords: task === 'task1' ? 150 : 250,
+    durationMin: row.duration_min ?? (task === 'task1' ? 20 : 40),
+  }
+}
+
+const resolveSpeakingPart = (typeLabel: string | null): 1 | 2 | 3 => {
+  const match = typeLabel === null ? null : /part\s*([123])/i.exec(typeLabel)
+  if (!match) return 1
+  const part = Number(match[1])
+  return part === 2 || part === 3 ? part : 1
+}
+
+const speakingTiming: Record<1 | 2 | 3, { prepSec: number; speakSec: number }> = {
+  1: { prepSec: 0, speakSec: 60 },
+  2: { prepSec: 60, speakSec: 120 },
+  3: { prepSec: 0, speakSec: 90 },
+}
+
+const emptyFeedback = (): SpeakingFeedback => ({
+  overall: 0,
+  fluency: 0,
+  lexical: 0,
+  grammar: 0,
+  pronunciation: 0,
+  transcript: '',
+  highlights: [],
+  improvements: [],
+})
+
+export function mapSpeakingTopicRow(row: QuestionSetRow): SpeakingTopic {
+  const part = resolveSpeakingPart(row.type_label)
+  const timing = speakingTiming[part]
+  const questions = [...(row.questions ?? [])]
+    .sort((a, b) => a.index - b.index)
+    .map((question) => question.stem)
+    .filter((stem) => stem.length > 0)
+
+  return {
+    id: row.id,
+    part,
+    title: row.title,
+    titleEn: row.title_en ?? row.title,
+    cueCard: undefined,
+    questions: questions.length ? questions : [row.description ?? row.title],
+    prepSec: timing.prepSec,
+    speakSec: timing.speakSec,
+    feedback: emptyFeedback(),
+  }
+}
