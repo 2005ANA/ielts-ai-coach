@@ -1,5 +1,6 @@
 import type {
   AttemptRecord,
+  BandReport,
   Difficulty,
   Question,
   QuestionOption,
@@ -9,6 +10,7 @@ import type {
   SpeakingTopic,
   WritingTaskPrompt,
 } from '../types'
+import { isBandReport } from './bandReport'
 
 export interface QuestionRow {
   id: string
@@ -152,6 +154,47 @@ export function mapWritingPromptRow(row: QuestionSetRow): WritingTaskPrompt {
     chartHint: undefined,
     minWords: task === 'task1' ? 150 : 250,
     durationMin: row.duration_min ?? (task === 'task1' ? 20 : 40),
+  }
+}
+
+export interface WritingSubmissionRow {
+  id: string
+  user_id: string
+  prompt_id: string
+  task: string
+  content: string
+  word_count: number
+  report: unknown
+  status: string
+  created_at: string
+}
+
+export interface StoredWritingSubmission {
+  id: string
+  userId: string
+  promptId: string
+  task: 'task1' | 'task2'
+  content: string
+  wordCount: number
+  report: BandReport
+  createdAt: string
+}
+
+/** 只认已完成且报告结构合法的记录，pending / failed / 旧数据一律视为不可展示。 */
+export function mapWritingSubmissionRow(row: WritingSubmissionRow): StoredWritingSubmission | null {
+  if (row.status !== 'done') return null
+  if (row.task !== 'task1' && row.task !== 'task2') return null
+  if (!isBandReport(row.report)) return null
+
+  return {
+    id: row.id,
+    userId: row.user_id,
+    promptId: row.prompt_id,
+    task: row.task,
+    content: row.content,
+    wordCount: row.word_count,
+    report: row.report,
+    createdAt: row.created_at,
   }
 }
 

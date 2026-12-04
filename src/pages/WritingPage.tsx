@@ -1,10 +1,13 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import {
+  AlertCircle,
   Check,
   ChevronRight,
+  FileQuestion,
   FileText,
   Lightbulb,
+  Loader2,
   PenLine,
   RotateCcw,
   Sparkles,
@@ -12,19 +15,27 @@ import {
   TrendingUp,
 } from 'lucide-react'
 import type { WritingSubmission, WritingTaskPrompt } from '../types'
-import { useAppState } from '../context/AppStateContext'
-import { sampleEssays, writingPromptById, writingPrompts } from '../data/writing'
-import { buildBandReport } from '../lib/score'
+import { useAuth } from '../context/AuthContext'
+import {
+  fetchRecentWritingSubmissions,
+  fetchWritingSubmissionById,
+  sampleEssays,
+  writingPromptById,
+  writingPrompts,
+} from '../data/writing'
+import { correctWriting } from '../lib/api'
 import { countWords, formatDate, formatDuration } from '../lib/format'
 import { cn } from '../lib/cn'
 import { PageHeader } from '../components/layout/PageHeader'
 import { Badge } from '../components/ui/Badge'
 import { Button } from '../components/ui/Button'
 import { Card } from '../components/ui/Card'
+import { EmptyState } from '../components/ui/EmptyState'
 import { ProgressBar } from '../components/ui/ProgressBar'
 import { Tabs } from '../components/ui/Tabs'
 
 type Task = 'task1' | 'task2'
+type LoadStatus = 'idle' | 'loading' | 'ready' | 'missing' | 'error'
 
 const taskMeta: Record<Task, { label: string; short: string; tone: 'amber' | 'violet' }> = {
   task1: { label: 'Task 1 · 图表描述', short: 'Task 1', tone: 'amber' },
@@ -34,90 +45,266 @@ const taskMeta: Record<Task, { label: string; short: string; tone: 'amber' | 'vi
 const bandTone = (band: number) => (band >= 7 ? 'emerald' : band >= 6 ? 'brand' : 'amber')
 
 export function WritingPage() {
-  const { writingSubmissions, addWritingSubmission } = useAppState()
+  const { user, loading: authLoading } = useAuth()
   const [searchParams, setSearchParams] = useSearchParams()
-  const initialSubmission = writingSubmissions.find((item) => item.id === searchParams.get('submission'))
+  const submissionId = searchParams.get('submission')
   const requestedPrompt = writingPromptById[searchParams.get('prompt') ?? '']
 
-  const [task, setTask] = useState<Task>(initialSubmission?.task ?? requestedPrompt?.task ?? 'task2')
+  const [task, setTask] = useState<Task>(requestedPrompt?.task ?? 'task2')
   const [promptId, setPromptId] = useState(
-    initialSubmission?.promptId ??
-      requestedPrompt?.id ??
-      writingPrompts.find((item) => item.task === 'task2')!.id,
+    requestedPrompt?.id ?? writingPrompts.find((item) => item.task === 'task2')!.id,
   )
-  const [essay, setEssay] = useState(initialSubmission?.essay ?? '')
-  const [activeSubmission, setActiveSubmission] = useState<WritingSubmission | null>(
-    initialSubmission ?? null,
-  )
+  const [essay, setEssay] = useState('')
+  const [activeSubmission, setActiveSubmission] = useState<WritingSubmission | null>(null)
+  const [loadStatus, setLoadStatus] = useState<LoadStatus>(submissionId ? 'loading' : 'idle')
+  const [loadError, setLoadError] = useState('')
+  const [loadVersion, setLoadVersion] = useState(0)
+  const [submitting, setSubmitting] = useState(false)
+  const [submitError, setSubmitError] = useState('')
+  const [recent, setRecent] = useState<WritingSubmission[]>([])
+  const [recentLoading, setRecentLoading] = useState(true)
+  const [recentVersion, setRecentVersion] = useState(0)
 
   const prompt =
-    writingPromptById[promptId] ??
-    writingPrompts.find((item) => item.task === task)!
+    writingPromptById[promptId] ?? writingPrompts.find((item) => item.task === task)!
   const words = countWords(essay)
   const taskPrompts = useMemo(
     () => writingPrompts.filter((item) => item.task === task),
     [task],
   )
 
+  useEffect(() => {
+    let active = true
+
+    if (!submissionId) {
+      setLoadStatus('idle')
+      setLoadError('')
+      return
+    }
+    if (activeSubmission?.id === submissionId) {
+      setLoadStatus('ready')
+      return
+    }
+    if (authLoading) {
+      setLoadStatus('loading')
+      return
+    }
+    if (!user) {
+      setLoadStatus('missing')
+      return
+    }
+
+    setLoadStatus('loading')
+    setLoadError('')
+
+    const load = async () => {
+      try {
+        const submission = await fetchWritingSubmissionById(submissionId, user.id)
+        if (!active) return
+        if (!submission) {
+          setLoadStatus('missing')
+          return
+        }
+
+        setTask(submission.task)
+        setPromptId(submission.promptId)
+        setEssay(submission.essay)
+        setActiveSubmission(submission)
+        setLoadStatus('ready')
+      } catch (error) {
+        console.error('加载写作记录失败：', error)
+        if (!active) return
+        setLoadError(
+          error instanceof Error ? error.message : '加载写作记录失败，请稍后重试',
+        )
+        setLoadStatus('error')
+      }
+    }
+
+    void load()
+
+    return () => {
+      active = false
+    }
+  }, [submissionId, user, authLoading, activeSubmission, loadVersion])
+
+  useEffect(() => {
+    let active = true
+
+    if (authLoading) return
+
+    if (!user) {
+      setRecent([])
+      setRecentLoading(false)
+      return
+    }
+
+    setRecentLoading(true)
+    void fetchRecentWritingSubmissions(user.id, 5)
+      .then((items) => {
+        if (active) setRecent(items)
+      })
+      .catch((error: unknown) => {
+        console.error('加载最近批改失败：', error)
+        if (active) setRecent([])
+      })
+      .finally(() => {
+        if (active) setRecentLoading(false)
+      })
+
+    return () => {
+      active = false
+    }
+  }, [user, authLoading, recentVersion])
+
   const selectTask = (next: Task) => {
+    if (submitting) return
     setTask(next)
     setPromptId(writingPrompts.find((item) => item.task === next)!.id)
     setEssay('')
     setActiveSubmission(null)
+    setSubmitError('')
     setSearchParams({}, { replace: true })
   }
 
   const selectPrompt = (next: WritingTaskPrompt) => {
+    if (submitting) return
     setPromptId(next.id)
     if (next.id !== activeSubmission?.promptId) {
       setEssay('')
       setActiveSubmission(null)
     }
+    setSubmitError('')
     setSearchParams({}, { replace: true })
   }
 
   const loadSubmission = (submission: WritingSubmission) => {
+    if (submitting) return
     setTask(submission.task)
     setPromptId(submission.promptId)
     setEssay(submission.essay)
     setActiveSubmission(submission)
+    setSubmitError('')
     setSearchParams({ submission: submission.id }, { replace: true })
+    window.scrollTo({ top: 0, behavior: 'smooth' })
   }
 
-  const handleSubmit = () => {
-    if (!words) return
-    const report = buildBandReport(prompt, essay)
+  const handleSubmit = async () => {
+    if (!words || submitting) return
+
+    setSubmitting(true)
+    setSubmitError('')
+
+    const result = await correctWriting({
+      task: prompt.task,
+      promptId: prompt.id,
+      content: essay,
+    })
+
+    if (!result.ok) {
+      setSubmitError(result.message)
+      setSubmitting(false)
+      return
+    }
+
     const submission: WritingSubmission = {
-      id: `w-sub-${Date.now().toString(36)}`,
+      id: result.submissionId,
       promptId: prompt.id,
       task: prompt.task,
       promptTitle: prompt.title,
       essay,
       wordCount: words,
-      report,
+      report: result.report,
       submittedAt: new Date().toISOString(),
     }
-    addWritingSubmission(submission)
+
     setActiveSubmission(submission)
+    setRecent((prev) =>
+      [submission, ...prev.filter((item) => item.id !== submission.id)].slice(0, 5),
+    )
     setSearchParams({ submission: submission.id }, { replace: true })
+    setSubmitting(false)
+    setRecentVersion((version) => version + 1)
+    window.scrollTo({ top: 0, behavior: 'smooth' })
   }
 
   const resetEditor = () => {
+    if (submitting) return
     setActiveSubmission(null)
     setEssay('')
+    setSubmitError('')
     setSearchParams({}, { replace: true })
+  }
+
+  const header = (
+    <PageHeader
+      eyebrow="Writing"
+      title="写作练习与 AI 批改"
+      description="选择 Task 1 或 Task 2 题目，提交后由 AI 给出四项评分、优点、改进建议与逐句升级。批改结果会保存到你的账号。"
+      backTo="/bank/writing"
+      backLabel="返回写作题库"
+      actions={<Badge tone="amber">Task 1 / Task 2 · AI 批改</Badge>}
+    />
+  )
+
+  if (loadStatus === 'loading') {
+    return (
+      <div>
+        {header}
+        <div className="flex min-h-[40dvh] flex-col items-center justify-center text-center">
+          <span className="h-8 w-8 animate-spin rounded-full border-2 border-slate-200 border-t-brand" />
+          <p className="mt-4 text-sm text-ink-muted">正在加载批改报告…</p>
+        </div>
+      </div>
+    )
+  }
+
+  if (loadStatus === 'missing') {
+    return (
+      <div>
+        {header}
+        <EmptyState
+          className="mt-6"
+          icon={<FileQuestion size={22} />}
+          title="没有找到这份批改记录"
+          description="记录不存在、尚未完成批改，或不属于当前登录账号。请从最近批改或个人中心重新进入。"
+          action={
+            <Button variant="secondary" onClick={resetEditor}>
+              返回写作
+            </Button>
+          }
+        />
+      </div>
+    )
+  }
+
+  if (loadStatus === 'error') {
+    return (
+      <div>
+        {header}
+        <EmptyState
+          className="mt-6"
+          icon={<AlertCircle size={22} />}
+          title="批改记录加载失败"
+          description={loadError || '网络可能不稳定，请稍后重试。'}
+          action={
+            <div className="flex flex-wrap items-center justify-center gap-2">
+              <Button variant="secondary" onClick={() => setLoadVersion((version) => version + 1)}>
+                重新加载
+              </Button>
+              <Button variant="ghost" onClick={resetEditor}>
+                返回写作
+              </Button>
+            </div>
+          }
+        />
+      </div>
+    )
   }
 
   return (
     <div>
-      <PageHeader
-        eyebrow="Writing"
-        title="写作练习与本地批改"
-        description="选择 Task 1 或 Task 2 题目，限时写作后获得四项评分与逐句升级建议。批改由本地规则生成，不调用 AI 服务。"
-        backTo="/bank/writing"
-        backLabel="返回写作题库"
-        actions={<Badge tone="amber">Task 1 / Task 2 · 本地规则批改</Badge>}
-      />
+      {header}
 
       <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_320px]">
         <div className="min-w-0 space-y-5">
@@ -126,6 +313,38 @@ export function WritingPage() {
               submission={activeSubmission}
               onEdit={resetEditor}
             />
+          )}
+
+          {submitting && (
+            <Card className="flex items-center gap-3 border-brand/20 bg-brand-soft/30 p-4">
+              <Loader2 size={20} className="shrink-0 animate-spin text-brand" />
+              <div>
+                <p className="text-sm font-medium text-ink">AI 正在批改你的作文…</p>
+                <p className="mt-0.5 text-xs text-ink-soft">
+                  通常需要 10–30 秒，请保持页面打开，不要重复提交。
+                </p>
+              </div>
+            </Card>
+          )}
+
+          {submitError && !submitting && (
+            <Card className="border-rose-100 bg-rose-50/60 p-4">
+              <div className="flex items-start gap-3">
+                <AlertCircle size={20} className="mt-0.5 shrink-0 text-rose-500" />
+                <div className="min-w-0 flex-1">
+                  <p className="text-sm font-medium text-ink">批改失败</p>
+                  <p className="mt-0.5 text-xs leading-relaxed text-ink-soft">{submitError}</p>
+                </div>
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => void handleSubmit()}
+                  disabled={!words || submitting}
+                >
+                  重试
+                </Button>
+              </div>
+            </Card>
           )}
 
           <Card className="p-5 md:p-6">
@@ -157,8 +376,9 @@ export function WritingPage() {
                     key={item.id}
                     type="button"
                     onClick={() => selectPrompt(item)}
+                    disabled={submitting}
                     className={cn(
-                      'rounded-xl border px-3.5 py-3 text-left transition-colors',
+                      'rounded-xl border px-3.5 py-3 text-left transition-colors disabled:cursor-not-allowed disabled:opacity-60',
                       selected
                         ? 'border-brand bg-brand-soft/60'
                         : 'border-line bg-white hover:border-slate-300 hover:bg-slate-50',
@@ -210,28 +430,38 @@ export function WritingPage() {
               value={essay}
               onChange={(event) => setEssay(event.target.value)}
               rows={16}
-              placeholder="在这里输入英文作文。阶段一不会上传文本，所有内容只保存在本机浏览器。"
-              className="mt-3 w-full resize-y rounded-xl border border-line bg-white p-4 text-base leading-relaxed text-ink outline-none transition-colors placeholder:text-ink-muted focus:border-brand focus:ring-4 focus:ring-brand/10"
+              disabled={submitting}
+              placeholder="在这里输入英文作文。提交后会发送到 AI 批改服务，通常需要 10–30 秒。"
+              className="mt-3 w-full resize-y rounded-xl border border-line bg-white p-4 text-base leading-relaxed text-ink outline-none transition-colors placeholder:text-ink-muted focus:border-brand focus:ring-4 focus:ring-brand/10 disabled:cursor-not-allowed disabled:bg-slate-50"
             />
 
             <div className="mt-3 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
               <div className="flex flex-wrap gap-2">
-                <Button variant="secondary" size="sm" onClick={() => setEssay(sampleEssays[task])}>
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => setEssay(sampleEssays[task])}
+                  disabled={submitting}
+                >
                   <Sparkles size={15} />
                   载入示例作文
                 </Button>
-                <Button variant="ghost" size="sm" onClick={() => setEssay('')} disabled={!essay}>
+                <Button variant="ghost" size="sm" onClick={() => setEssay('')} disabled={!essay || submitting}>
                   <Trash2 size={15} />
                   清空
                 </Button>
               </div>
-              <Button onClick={handleSubmit} disabled={!words} className="sm:min-w-[140px]">
-                <FileText size={16} />
-                开始批改
+              <Button
+                onClick={() => void handleSubmit()}
+                disabled={!words || submitting}
+                className="sm:min-w-[140px]"
+              >
+                {submitting ? <Loader2 size={16} className="animate-spin" /> : <FileText size={16} />}
+                {submitting ? '批改中…' : '开始批改'}
               </Button>
             </div>
             <p className="mt-3 text-xs text-ink-muted">
-              批改结果基于字数、段落数、衔接词与词汇重复率等本地规则，仅用于演示评分维度，不代表官方分数。
+              提交后作文与批改报告会保存到你的账号，可在最近批改中回看。AI 评分仅用于练习参考，不代表官方分数。
             </p>
           </Card>
         </div>
@@ -260,34 +490,42 @@ export function WritingPage() {
           <Card className="p-5">
             <div className="flex items-center justify-between gap-2">
               <h3 className="text-sm font-semibold text-ink">最近批改</h3>
-              <Badge tone="neutral">{writingSubmissions.length} 篇</Badge>
+              <Badge tone="neutral">最近 {recent.length} 篇</Badge>
             </div>
             <ul className="mt-3 space-y-2">
-              {writingSubmissions.slice(0, 5).map((submission) => (
-                <li key={submission.id}>
-                  <button
-                    type="button"
-                    onClick={() => loadSubmission(submission)}
-                    className={cn(
-                      'w-full rounded-xl border px-3 py-2.5 text-left transition-colors',
-                      activeSubmission?.id === submission.id
-                        ? 'border-brand bg-brand-soft/50'
-                        : 'border-line hover:bg-slate-50',
-                    )}
-                  >
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="truncate text-sm font-medium text-ink">{submission.promptTitle}</span>
-                      <span className="shrink-0 text-xs font-semibold tabular text-brand">
-                        {submission.report.overall.toFixed(1)}
-                      </span>
-                    </div>
-                    <p className="mt-0.5 text-[11px] text-ink-muted">
-                      {taskMeta[submission.task].short} · {submission.wordCount} 词 · {formatDate(submission.submittedAt)}
-                    </p>
-                  </button>
+              {recentLoading ? (
+                <li className="flex items-center justify-center gap-2 rounded-xl border border-dashed border-line px-3 py-6 text-xs text-ink-muted">
+                  <Loader2 size={14} className="animate-spin" />
+                  正在加载批改记录…
                 </li>
-              ))}
-              {!writingSubmissions.length && (
+              ) : (
+                recent.map((submission) => (
+                  <li key={submission.id}>
+                    <button
+                      type="button"
+                      onClick={() => loadSubmission(submission)}
+                      disabled={submitting}
+                      className={cn(
+                        'w-full rounded-xl border px-3 py-2.5 text-left transition-colors disabled:cursor-not-allowed disabled:opacity-60',
+                        activeSubmission?.id === submission.id
+                          ? 'border-brand bg-brand-soft/50'
+                          : 'border-line hover:bg-slate-50',
+                      )}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="truncate text-sm font-medium text-ink">{submission.promptTitle}</span>
+                        <span className="shrink-0 text-xs font-semibold tabular text-brand">
+                          {submission.report.overall.toFixed(1)}
+                        </span>
+                      </div>
+                      <p className="mt-0.5 text-[11px] text-ink-muted">
+                        {taskMeta[submission.task].short} · {submission.wordCount} 词 · {formatDate(submission.submittedAt)}
+                      </p>
+                    </button>
+                  </li>
+                ))
+              )}
+              {!recentLoading && !recent.length && (
                 <li className="rounded-xl border border-dashed border-line px-3 py-6 text-center text-xs text-ink-muted">
                   还没有批改记录，完成第一篇作文后会出现在这里。
                 </li>
@@ -348,6 +586,9 @@ function CorrectionReport({
                 <span className="tabular font-semibold text-ink">{criterion.band.toFixed(1)}</span>
               </div>
               <ProgressBar value={criterion.band} max={9} tone={bandTone(criterion.band)} size="sm" />
+              {criterion.comment && (
+                <p className="mt-1 text-[11px] leading-relaxed text-ink-muted">{criterion.comment}</p>
+              )}
             </div>
           ))}
           <p className="rounded-xl bg-slate-50 px-3 py-2.5 text-xs leading-relaxed text-ink-soft">
