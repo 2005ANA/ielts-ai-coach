@@ -1,5 +1,4 @@
 import { parse as parseCsv } from 'papaparse'
-import { supabase } from '../lib/supabase'
 import type {
   Difficulty,
   QuestionOption,
@@ -54,13 +53,6 @@ export interface ImportResult {
   skipped: ImportRowError[]
 }
 
-export interface ImportQuestionSetInput {
-  fileName: string
-  rows: string[][]
-  mapping: ColumnMapping
-  userId: string
-}
-
 const MAX_CSV_BYTES = 5 * 1024 * 1024
 
 const subjectAliases: Record<string, SubjectId> = {
@@ -97,15 +89,6 @@ const difficultyAliases: Record<string, Difficulty> = {
   挑战: 'hard',
   困难: 'hard',
 }
-
-const typeLabels: Record<'single' | 'multiple' | 'fill', string> = {
-  single: '单选',
-  multiple: '多选',
-  fill: '填空',
-}
-
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null
 
 const normalizeText = (value: string): string => value.replace(/^\uFEFF/, '').trim()
 
@@ -316,81 +299,4 @@ export function previewImport(rows: string[][], mapping: ColumnMapping): ImportP
   })
 
   return preview
-}
-
-export async function importQuestionSet({
-  fileName,
-  rows,
-  mapping,
-  userId,
-}: ImportQuestionSetInput): Promise<ImportResult> {
-  const missing = missingRequiredTargets(mapping)
-  if (missing.length > 0) {
-    throw new Error(`字段映射不完整，请先映射：${missing.join('、')}`)
-  }
-
-  const preview = previewImport(rows, mapping)
-  if (preview.rows.length === 0) {
-    throw new Error('没有可导入的有效行，请检查 CSV 内容与字段映射')
-  }
-
-  const firstRow = preview.rows[0]
-  const audioRow = preview.rows.find((row) => row.audioUrl !== null) ?? null
-  const title = fileName.replace(/\.csv$/i, '').trim() || 'CSV 导入题集'
-
-  const { data, error } = await supabase
-    .from('question_sets')
-    .insert({
-      subject: firstRow.subject,
-      title,
-      type_label: typeLabels[firstRow.type],
-      difficulty: firstRow.difficulty,
-      duration_min: firstRow.durationMin,
-      description: `由 CSV 导入：${fileName}`,
-      audio:
-        audioRow?.audioUrl !== null && audioRow?.audioUrl !== undefined
-          ? {
-              durationSec: audioRow.durationMin * 60,
-              sections: [],
-              url: audioRow.audioUrl,
-            }
-          : null,
-      created_by: userId,
-    })
-    .select('id')
-    .single()
-
-  if (error) {
-    throw new Error(`创建题集失败：${error.message}`)
-  }
-
-  const inserted: unknown = data
-  if (!isRecord(inserted) || typeof inserted.id !== 'string') {
-    throw new Error('创建题集失败：未返回题集 ID')
-  }
-  const setId = inserted.id
-
-  const questionRows = preview.rows.map((row, index) => ({
-    set_id: setId,
-    index: index + 1,
-    type: row.type,
-    stem: row.stem,
-    options: row.options.length > 0 ? row.options : null,
-    answer: row.answer,
-    explanation: row.explanation,
-  }))
-
-  const { error: questionError } = await supabase.from('questions').insert(questionRows)
-  if (questionError) {
-    const { error: rollbackError } = await supabase
-      .from('question_sets')
-      .delete()
-      .eq('id', setId)
-    if (rollbackError) {
-      console.error('回滚题集失败：', rollbackError.message)
-    }
-    throw new Error(`写入题目失败：${questionError.message}`)
-  }
-
-  return { imported: questionRows.length, skipped: preview.errors }
 }

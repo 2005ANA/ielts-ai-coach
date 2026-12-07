@@ -1,21 +1,30 @@
-import { useMemo, useRef, useState, type ChangeEvent, type DragEvent } from 'react'
+import { useEffect, useMemo, useRef, useState, type ChangeEvent, type DragEvent } from 'react'
 import {
   AlertCircle,
   CheckCircle2,
+  ChevronDown,
+  ChevronUp,
   Database,
   Download,
   FileSpreadsheet,
   FileUp,
   Layers,
   Loader2,
+  RefreshCw,
   ShieldCheck,
+  Trash2,
   UploadCloud,
 } from 'lucide-react'
-import type { ImportRow } from '../types'
-import { fieldTargets, managedQuestions, sampleCsvContent } from '../data/admin'
+import {
+  deleteQuestionSet,
+  fetchAdminQuestionSets,
+  fieldTargets,
+  importQuestionSet,
+  sampleCsvContent,
+  type AdminQuestionSetItem,
+} from '../data/admin'
 import {
   autoMapColumns,
-  importQuestionSet,
   missingRequiredTargets,
   parseCsvFile,
   previewImport,
@@ -25,6 +34,7 @@ import {
 } from '../data/import'
 import { subjectMap } from '../data/subjects'
 import { useAuth } from '../context/AuthContext'
+import { formatDate } from '../lib/format'
 import { difficultyMeta } from '../lib/subjectStyle'
 import { cn } from '../lib/cn'
 import { PageHeader } from '../components/layout/PageHeader'
@@ -44,6 +54,11 @@ const questionTypeLabels = {
   fill: '填空',
 } as const
 
+const questionTypeText = (type: string): string =>
+  type === 'single' || type === 'multiple' || type === 'fill'
+    ? questionTypeLabels[type]
+    : type
+
 export function AdminPage() {
   const { user } = useAuth()
   const [fileName, setFileName] = useState('')
@@ -56,7 +71,36 @@ export function AdminPage() {
   const [parseError, setParseError] = useState<string | null>(null)
   const [importError, setImportError] = useState<string | null>(null)
   const [result, setResult] = useState<ImportResult | null>(null)
+  const [questionSets, setQuestionSets] = useState<AdminQuestionSetItem[]>([])
+  const [setsLoading, setSetsLoading] = useState(true)
+  const [setsError, setSetsError] = useState<string | null>(null)
+  const [listVersion, setListVersion] = useState(0)
+  const [expandedSetId, setExpandedSetId] = useState<string | null>(null)
+  const [deletingId, setDeletingId] = useState<string | null>(null)
   const inputRef = useRef<HTMLInputElement>(null)
+
+  useEffect(() => {
+    let active = true
+    setSetsLoading(true)
+    setSetsError(null)
+
+    fetchAdminQuestionSets()
+      .then((sets) => {
+        if (active) setQuestionSets(sets)
+      })
+      .catch((error: unknown) => {
+        if (active) {
+          setSetsError(error instanceof Error ? error.message : '加载题库列表失败，请稍后重试')
+        }
+      })
+      .finally(() => {
+        if (active) setSetsLoading(false)
+      })
+
+    return () => {
+      active = false
+    }
+  }, [listVersion])
 
   const handleFile = async (file?: File) => {
     if (!file) return
@@ -162,10 +206,34 @@ export function AdminPage() {
         userId: user.id,
       })
       setResult(imported)
+      setListVersion((value) => value + 1)
     } catch (error) {
       setImportError(error instanceof Error ? error.message : '导入失败，请稍后重试')
     } finally {
       setImporting(false)
+    }
+  }
+
+  const handleDelete = async (set: AdminQuestionSetItem) => {
+    if (
+      !window.confirm(
+        `确定删除题集「${set.title}」及其 ${set.questions.length} 道题吗？此操作不可恢复。`,
+      )
+    ) {
+      return
+    }
+
+    setDeletingId(set.id)
+    setSetsError(null)
+
+    try {
+      await deleteQuestionSet(set.id)
+      setListVersion((value) => value + 1)
+      setExpandedSetId((current) => (current === set.id ? null : current))
+    } catch (error) {
+      setSetsError(error instanceof Error ? error.message : '删除题集失败，请稍后重试')
+    } finally {
+      setDeletingId(null)
     }
   }
 
@@ -451,11 +519,10 @@ export function AdminPage() {
                 <CheckCircle2 size={17} className="mt-0.5 shrink-0 text-emerald-600" />
                 <div className="text-sm text-ink-soft">
                   <p>
-                    成功导入 {result.imported} 道题
-                    {result.skipped.length > 0 ? `，跳过 ${result.skipped.length} 行` : ''}。
+                    成功导入 {result.imported} 行，失败/跳过 {result.skipped.length} 行。
                   </p>
                   <p className="mt-0.5 text-xs text-ink-muted">
-                    可前往对应科目的题库页查看新题集；重复导入同一文件会创建新的题集。
+                    题库列表已刷新；重复导入同一文件会创建新的题集。
                   </p>
                 </div>
               </div>
@@ -465,47 +532,128 @@ export function AdminPage() {
           <Card className="overflow-hidden">
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line px-5 py-4 md:px-6">
               <div>
-                <h2 className="text-base font-semibold text-ink">已管理题目</h2>
-                <p className="mt-0.5 text-xs text-ink-muted">阶段一示例数据，实时列表将在 T14 接入。</p>
+                <h2 className="text-base font-semibold text-ink">题库列表</h2>
+                <p className="mt-0.5 text-xs text-ink-muted">
+                  直接读取 Supabase 的 question_sets / questions；删除操作由管理员 RLS 策略保护。
+                </p>
               </div>
-              <Badge tone="neutral">{managedQuestions.length} 条</Badge>
+              <div className="flex items-center gap-2">
+                <Badge tone="neutral">{questionSets.length} 个题集</Badge>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => setListVersion((value) => value + 1)}
+                  disabled={setsLoading}
+                >
+                  <RefreshCw size={15} className={cn(setsLoading && 'animate-spin')} />
+                  刷新
+                </Button>
+              </div>
             </div>
-            <div className="overflow-x-auto">
-              <table className="w-full min-w-[680px] text-left text-sm">
-                <thead>
-                  <tr className="border-b border-line bg-slate-50/70 text-xs text-ink-muted">
-                    <th className="px-5 py-2.5 font-medium md:px-6">科目</th>
-                    <th className="px-5 py-2.5 font-medium md:px-6">题型</th>
-                    <th className="px-5 py-2.5 font-medium md:px-6">标题</th>
-                    <th className="px-5 py-2.5 font-medium md:px-6">难度</th>
-                    <th className="px-5 py-2.5 font-medium md:px-6">状态</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-line">
-                  {managedQuestions.map((row: ImportRow) => {
-                    const difficulty = difficultyMeta[row.difficulty]
-                    const subject = subjectMap[row.subject]
-                    return (
-                      <tr key={row.id} className="hover:bg-slate-50/60">
-                        <td className="px-5 py-3 md:px-6">
-                          <Badge tone={subject.color}>{subject.name}</Badge>
-                        </td>
-                        <td className="whitespace-nowrap px-5 py-3 text-xs text-ink-soft md:px-6">{row.type}</td>
-                        <td className="px-5 py-3 font-medium text-ink md:px-6">{row.title}</td>
-                        <td className="px-5 py-3 md:px-6">
-                          <Badge tone={difficulty.tone}>{difficulty.label}</Badge>
-                        </td>
-                        <td className="px-5 py-3 md:px-6">
-                          <Badge tone={row.status === 'ready' ? 'emerald' : 'amber'}>
-                            {row.status === 'ready' ? '已发布' : '草稿'}
-                          </Badge>
-                        </td>
-                      </tr>
-                    )
-                  })}
-                </tbody>
-              </table>
-            </div>
+
+            {setsLoading && questionSets.length === 0 ? (
+              <div className="flex items-center justify-center gap-2 px-5 py-10 text-sm text-ink-muted md:px-6">
+                <Loader2 size={16} className="animate-spin" />
+                正在读取题库…
+              </div>
+            ) : (
+              <>
+                {setsError && (
+                  <div className="flex flex-wrap items-center justify-between gap-3 bg-danger-soft/30 px-5 py-4 md:px-6">
+                    <div className="flex items-start gap-2">
+                      <AlertCircle size={16} className="mt-0.5 shrink-0 text-danger" />
+                      <p className="text-sm text-ink-soft">{setsError}</p>
+                    </div>
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      onClick={() => setListVersion((value) => value + 1)}
+                    >
+                      重试
+                    </Button>
+                  </div>
+                )}
+                {questionSets.length === 0 ? (
+                  !setsError && (
+                    <div className="px-5 py-10 text-center text-sm text-ink-muted md:px-6">
+                      题库还没有题集，先通过上方 CSV 导入一套。
+                    </div>
+                  )
+                ) : (
+                  <ul className="divide-y divide-line">
+                {questionSets.map((set) => {
+                  const subject = subjectMap[set.subject]
+                  const difficulty = difficultyMeta[set.difficulty]
+                  const expanded = expandedSetId === set.id
+                  return (
+                    <li key={set.id}>
+                      <div className="flex flex-wrap items-center gap-3 px-5 py-3.5 md:px-6">
+                        <Badge tone={subject.color}>{subject.name}</Badge>
+                        <div className="min-w-0 flex-1">
+                          <p className="truncate text-sm font-medium text-ink">{set.title}</p>
+                          <p className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-ink-muted">
+                            <span>{set.typeLabel || '未标注题型'}</span>
+                            <span>·</span>
+                            <span>{set.questions.length} 道题</span>
+                            <span>·</span>
+                            <span>{formatDate(set.createdAt)}</span>
+                          </p>
+                        </div>
+                        <Badge tone={difficulty.tone}>{difficulty.label}</Badge>
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          aria-expanded={expanded}
+                          onClick={() => setExpandedSetId(expanded ? null : set.id)}
+                        >
+                          {expanded ? <ChevronUp size={15} /> : <ChevronDown size={15} />}
+                          {expanded ? '收起' : '题目'}
+                        </Button>
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          className="text-danger hover:bg-danger-soft/60"
+                          onClick={() => void handleDelete(set)}
+                          disabled={deletingId === set.id}
+                        >
+                          {deletingId === set.id ? (
+                            <Loader2 size={15} className="animate-spin" />
+                          ) : (
+                            <Trash2 size={15} />
+                          )}
+                          删除
+                        </Button>
+                      </div>
+                      {expanded && (
+                        <div className="border-t border-line bg-slate-50/50 px-5 py-3 md:px-6">
+                          {set.questions.length === 0 ? (
+                            <p className="text-xs text-ink-muted">这套题还没有题目记录。</p>
+                          ) : (
+                            <ol className="space-y-2">
+                              {set.questions.map((question) => (
+                                <li key={question.id} className="flex gap-3 text-xs">
+                                  <span className="w-7 shrink-0 tabular text-ink-muted">
+                                    {question.index}.
+                                  </span>
+                                  <div className="min-w-0 flex-1">
+                                    <p className="text-ink">{question.stem}</p>
+                                    <p className="mt-0.5 text-ink-muted">
+                                      {questionTypeText(question.type)} · {question.tag || '未打标签'}
+                                    </p>
+                                  </div>
+                                </li>
+                              ))}
+                            </ol>
+                          )}
+                        </div>
+                      )}
+                    </li>
+                  )
+                })}
+                  </ul>
+                )}
+              </>
+            )}
           </Card>
         </div>
 
@@ -572,7 +720,11 @@ export function AdminPage() {
                     result ? 'text-emerald-600' : 'text-ink',
                   )}
                 >
-                  {importing ? '导入中…' : result ? `${result.imported} 条成功` : '未开始'}
+                  {importing
+                    ? '导入中…'
+                    : result
+                      ? `成功 ${result.imported} / 失败 ${result.skipped.length}`
+                      : '未开始'}
                 </dd>
               </div>
             </dl>

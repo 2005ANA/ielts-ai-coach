@@ -1,5 +1,17 @@
-import type { ImportRow } from '../types'
-import type { ImportTarget } from './import'
+import { supabase } from '../lib/supabase'
+import type {
+  QuestionRow,
+  QuestionSetRow,
+} from '../lib/mappers'
+import type { Difficulty, SubjectId } from '../types'
+import {
+  missingRequiredTargets,
+  previewImport,
+  type ColumnMapping,
+  type ImportPreviewRow,
+  type ImportResult,
+  type ImportTarget,
+} from './import'
 
 export const fieldTargets: { value: ImportTarget; label: string }[] = [
   { value: 'subject', label: '科目' },
@@ -26,11 +38,237 @@ export const sampleCsvContent = `科目,题型,题干,选项 A,选项 B,选项 C
 听力,填空,The tour lasts approximately ___ minutes.,,,,,45,导览全程约 45 分钟.,audio/l1.mp3,进阶,10
 听力,单选,What is the main topic of the talk?,Library services,Campus history,Exam preparation,Student housing,B,讲座主题为校园历史.,audio/l1.mp3,基础,10`
 
-export const managedQuestions: ImportRow[] = [
-  { id: 'q-1', subject: 'listening', type: 'Section 1 · 填空', title: 'Riverside 公寓租房咨询', difficulty: 'easy', status: 'ready' },
-  { id: 'q-2', subject: 'listening', type: 'Section 2 · 单选', title: 'City Library 参观导览', difficulty: 'medium', status: 'ready' },
-  { id: 'q-3', subject: 'listening', type: 'Section 3 · 多选', title: '学术讨论：城市绿化', difficulty: 'hard', status: 'ready' },
-  { id: 'q-4', subject: 'reading', type: 'Passage 1 · 说明文', title: '城市农场的静默革命', difficulty: 'medium', status: 'ready' },
-  { id: 'q-5', subject: 'reading', type: 'Passage 2 · 科普文', title: '我们为什么会遗忘', difficulty: 'hard', status: 'ready' },
-  { id: 'q-6', subject: 'writing', type: 'Task 2 · 讨论类', title: '大学经费该投向哪里', difficulty: 'medium', status: 'draft' },
-]
+export interface AdminQuestionItem {
+  id: string
+  index: number
+  type: string
+  stem: string
+  tag: string | null
+}
+
+export interface AdminQuestionSetItem {
+  id: string
+  subject: SubjectId
+  title: string
+  typeLabel: string
+  difficulty: Difficulty
+  durationMin: number
+  createdAt: string
+  createdBy: string | null
+  questions: AdminQuestionItem[]
+}
+
+export interface ImportQuestionSetInput {
+  fileName: string
+  rows: string[][]
+  mapping: ColumnMapping
+  userId: string
+}
+
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
+const SUBJECT_IDS: readonly SubjectId[] = ['listening', 'reading', 'writing', 'speaking']
+const QUESTION_TYPES: readonly ImportPreviewRow['type'][] = ['single', 'multiple', 'fill']
+const DIFFICULTIES: readonly Difficulty[] = ['easy', 'medium', 'hard']
+
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null
+
+const isNonEmptyString = (value: unknown): value is string =>
+  typeof value === 'string' && value.trim().length > 0
+
+const isSubjectId = (value: string): value is SubjectId =>
+  SUBJECT_IDS.some((subject) => subject === value)
+
+const toDifficulty = (value: string | null): Difficulty =>
+  DIFFICULTIES.some((difficulty) => difficulty === value) ? (value as Difficulty) : 'medium'
+
+const isAnswerValue = (value: unknown): value is string | string[] => {
+  if (typeof value === 'string') return value.trim().length > 0
+  return (
+    Array.isArray(value) &&
+    value.length > 0 &&
+    value.every((item) => typeof item === 'string' && item.trim().length > 0)
+  )
+}
+
+/** 数据层再校验一次，避免绕过页面预览直接写入非法题目。 */
+const isValidPreviewRow = (row: ImportPreviewRow): boolean => {
+  const validOptions = row.options.every(
+    (option) => isNonEmptyString(option.label) && isNonEmptyString(option.text),
+  )
+  const optionsOk = row.type === 'fill' ? row.options.length === 0 : row.options.length >= 2
+
+  return (
+    isSubjectId(row.subject) &&
+    QUESTION_TYPES.some((type) => type === row.type) &&
+    isNonEmptyString(row.stem) &&
+    isAnswerValue(row.answer) &&
+    DIFFICULTIES.some((difficulty) => difficulty === row.difficulty) &&
+    Number.isInteger(row.durationMin) &&
+    row.durationMin > 0 &&
+    validOptions &&
+    optionsOk
+  )
+}
+
+const describeSupabaseError = (error: { message: string; code?: string }, fallback: string) => {
+  if (error.code === '42501') return '当前账号没有管理员权限，操作已被数据库拒绝'
+  if (error.code === '23503') return '该题集已有做题记录，暂时无法删除'
+  if (error.code === '23505') return '同一套题内题目序号重复，请检查后重试'
+  return `${fallback}：${error.message}`
+}
+
+const toAdminQuestion = (row: QuestionRow): AdminQuestionItem => ({
+  id: row.id,
+  index: Number.isFinite(row.index) ? row.index : 0,
+  type: row.type,
+  stem: row.stem,
+  tag: row.tag,
+})
+
+/** 读取题集与题目列表；RLS 允许登录用户读取题库。 */
+export async function fetchAdminQuestionSets(): Promise<AdminQuestionSetItem[]> {
+  const { data, error } = await supabase
+    .from('question_sets')
+    .select('id, subject, title, type_label, difficulty, duration_min, created_by, created_at, questions(*)')
+    .order('created_at', { ascending: false })
+    .returns<QuestionSetRow[]>()
+
+  if (error) {
+    console.error('加载题库列表失败：', error.message)
+    throw new Error(describeSupabaseError(error, '加载题库列表失败'))
+  }
+
+  return (data ?? [])
+    .filter((row): row is QuestionSetRow & { subject: SubjectId } => isSubjectId(row.subject))
+    .map((row) => ({
+      id: row.id,
+      subject: row.subject,
+      title: row.title,
+      typeLabel: row.type_label ?? '',
+      difficulty: toDifficulty(row.difficulty),
+      durationMin: row.duration_min ?? 0,
+      createdAt: row.created_at,
+      createdBy: row.created_by,
+      questions: [...(row.questions ?? [])]
+        .sort((a, b) => a.index - b.index)
+        .map(toAdminQuestion),
+    }))
+}
+
+/** 删除整套题；questions 由数据库外键级联删除，RLS 仅允许管理员执行。 */
+export async function deleteQuestionSet(setId: string): Promise<void> {
+  if (!UUID_PATTERN.test(setId)) {
+    throw new Error('题集 ID 不合法，无法删除')
+  }
+
+  const { data, error } = await supabase
+    .from('question_sets')
+    .delete()
+    .eq('id', setId)
+    .select('id')
+    .returns<{ id: string }[]>()
+
+  if (error) {
+    console.error('删除题集失败：', error.message)
+    throw new Error(describeSupabaseError(error, '删除题集失败'))
+  }
+
+  if (!data || data.length === 0) {
+    throw new Error('题集不存在、已被删除，或当前账号没有删除权限')
+  }
+}
+
+/**
+ * 解析预览 → 创建题集 → 批量写入题目。
+ * 写入失败时会尝试回滚刚创建的题集，避免留下空题集。
+ */
+export async function importQuestionSet({
+  fileName,
+  rows,
+  mapping,
+  userId,
+}: ImportQuestionSetInput): Promise<ImportResult> {
+  if (!UUID_PATTERN.test(userId)) {
+    throw new Error('登录信息无效，请重新登录后再导入')
+  }
+
+  const missing = missingRequiredTargets(mapping)
+  if (missing.length > 0) {
+    throw new Error(`字段映射不完整，请先映射：${missing.join('、')}`)
+  }
+
+  const preview = previewImport(rows, mapping)
+  if (preview.rows.length === 0) {
+    throw new Error('没有可导入的有效行，请检查 CSV 内容与字段映射')
+  }
+
+  const invalidRows = preview.rows.filter((row) => !isValidPreviewRow(row))
+  if (invalidRows.length > 0) {
+    const rowNumbers = invalidRows.map((row) => row.rowNumber).slice(0, 8).join('、')
+    throw new Error(`第 ${rowNumbers} 行数据不合法，已取消导入，请修正后重试`)
+  }
+
+  const firstRow = preview.rows[0]
+  const audioRow = preview.rows.find((row) => row.audioUrl !== null) ?? null
+  const title = fileName.replace(/\.csv$/i, '').trim().slice(0, 200) || 'CSV 导入题集'
+
+  const { data, error } = await supabase
+    .from('question_sets')
+    .insert({
+      subject: firstRow.subject,
+      title,
+      type_label: firstRow.type === 'fill' ? '填空' : firstRow.type === 'multiple' ? '多选' : '单选',
+      difficulty: firstRow.difficulty,
+      duration_min: firstRow.durationMin,
+      description: `由 CSV 导入：${fileName}`.slice(0, 500),
+      audio:
+        audioRow?.audioUrl !== null && audioRow?.audioUrl !== undefined
+          ? {
+              durationSec: audioRow.durationMin * 60,
+              sections: [],
+              url: audioRow.audioUrl,
+            }
+          : null,
+      created_by: userId,
+    })
+    .select('id')
+    .single()
+
+  if (error) {
+    console.error('创建题集失败：', error.message)
+    throw new Error(describeSupabaseError(error, '创建题集失败'))
+  }
+
+  const inserted: unknown = data
+  if (!isRecord(inserted) || typeof inserted.id !== 'string') {
+    throw new Error('创建题集失败：未返回题集 ID')
+  }
+  const setId = inserted.id
+
+  const questionRows = preview.rows.map((row, index) => ({
+    set_id: setId,
+    index: index + 1,
+    type: row.type,
+    stem: row.stem,
+    options: row.options.length > 0 ? row.options : null,
+    answer: row.answer,
+    explanation: row.explanation,
+  }))
+
+  const { error: questionError } = await supabase.from('questions').insert(questionRows)
+  if (questionError) {
+    console.error('写入题目失败：', questionError.message)
+    const { error: rollbackError } = await supabase
+      .from('question_sets')
+      .delete()
+      .eq('id', setId)
+    if (rollbackError) {
+      console.error('回滚题集失败：', rollbackError.message)
+    }
+    throw new Error(describeSupabaseError(questionError, '写入题目失败'))
+  }
+
+  return { imported: questionRows.length, skipped: preview.errors }
+}
