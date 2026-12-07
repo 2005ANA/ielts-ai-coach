@@ -30,6 +30,7 @@ import {
   rankWeakQuestionTypes,
   summarizeAttempts,
 } from '../lib/score'
+import { toUserMessage } from '../lib/api'
 import { formatBand, formatDate, formatDay, formatDuration, formatPercent, relativeDay } from '../lib/format'
 import { cn } from '../lib/cn'
 import { PageHeader } from '../components/layout/PageHeader'
@@ -105,7 +106,7 @@ export function ProfilePage() {
       } catch (cause) {
         console.error('加载学习统计失败：', cause)
         if (!active) return
-        setError(cause instanceof Error ? cause.message : '加载学习统计失败，请稍后重试')
+        setError(toUserMessage(cause, 'loadStats'))
       } finally {
         if (active) setLoading(false)
       }

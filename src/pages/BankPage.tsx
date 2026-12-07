@@ -14,6 +14,7 @@ import { fetchListeningSets } from '../data/listening'
 import { fetchReadingSets } from '../data/reading'
 import { fetchWritingPrompts } from '../data/writing'
 import { fetchSpeakingTopics } from '../data/speaking'
+import { toUserMessage } from '../lib/api'
 import { subjectStyles } from '../lib/subjectStyle'
 import { formatDuration } from '../lib/format'
 import { PageHeader } from '../components/layout/PageHeader'
@@ -88,7 +89,7 @@ export function BankPage() {
         }
       } catch (error) {
         if (active) {
-          setLoadError(error instanceof Error ? error.message : '题库加载失败，请稍后重试')
+          setLoadError(toUserMessage(error, 'loadBank'))
         }
       } finally {
         if (active) setLoading(false)

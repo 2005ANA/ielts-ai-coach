@@ -23,7 +23,7 @@ import {
   writingPromptById,
   writingPrompts,
 } from '../data/writing'
-import { correctWriting } from '../lib/api'
+import { correctWriting, toUserMessage } from '../lib/api'
 import { countWords, formatDate, formatDuration } from '../lib/format'
 import { cn } from '../lib/cn'
 import { PageHeader } from '../components/layout/PageHeader'
@@ -63,6 +63,7 @@ export function WritingPage() {
   const [submitError, setSubmitError] = useState('')
   const [recent, setRecent] = useState<WritingSubmission[]>([])
   const [recentLoading, setRecentLoading] = useState(true)
+  const [recentError, setRecentError] = useState('')
   const [recentVersion, setRecentVersion] = useState(0)
 
   const prompt =
@@ -114,9 +115,7 @@ export function WritingPage() {
       } catch (error) {
         console.error('加载写作记录失败：', error)
         if (!active) return
-        setLoadError(
-          error instanceof Error ? error.message : '加载写作记录失败，请稍后重试',
-        )
+        setLoadError(toUserMessage(error, 'loadWriting'))
         setLoadStatus('error')
       }
     }
@@ -135,18 +134,23 @@ export function WritingPage() {
 
     if (!user) {
       setRecent([])
+      setRecentError('')
       setRecentLoading(false)
       return
     }
 
     setRecentLoading(true)
+    setRecentError('')
     void fetchRecentWritingSubmissions(user.id, 5)
       .then((items) => {
         if (active) setRecent(items)
       })
       .catch((error: unknown) => {
         console.error('加载最近批改失败：', error)
-        if (active) setRecent([])
+        if (active) {
+          setRecentError(toUserMessage(error, 'recentWriting'))
+          setRecent([])
+        }
       })
       .finally(() => {
         if (active) setRecentLoading(false)
@@ -492,6 +496,21 @@ export function WritingPage() {
               <h3 className="text-sm font-semibold text-ink">最近批改</h3>
               <Badge tone="neutral">最近 {recent.length} 篇</Badge>
             </div>
+            {recentError && (
+              <div
+                role="alert"
+                className="mt-3 flex flex-wrap items-center gap-2 rounded-xl border border-rose-100 bg-rose-50/60 px-3 py-2 text-xs text-rose-700"
+              >
+                <span className="min-w-0 flex-1">{recentError}</span>
+                <button
+                  type="button"
+                  onClick={() => setRecentVersion((version) => version + 1)}
+                  className="font-medium text-brand hover:text-brand-dark"
+                >
+                  重试
+                </button>
+              </div>
+            )}
             <ul className="mt-3 space-y-2">
               {recentLoading ? (
                 <li className="flex items-center justify-center gap-2 rounded-xl border border-dashed border-line px-3 py-6 text-xs text-ink-muted">
@@ -525,7 +544,7 @@ export function WritingPage() {
                   </li>
                 ))
               )}
-              {!recentLoading && !recent.length && (
+              {!recentLoading && !recentError && !recent.length && (
                 <li className="rounded-xl border border-dashed border-line px-3 py-6 text-center text-xs text-ink-muted">
                   还没有批改记录，完成第一篇作文后会出现在这里。
                 </li>

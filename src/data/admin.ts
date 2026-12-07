@@ -116,7 +116,8 @@ const describeSupabaseError = (error: { message: string; code?: string }, fallba
   if (error.code === '42501') return '当前账号没有管理员权限，操作已被数据库拒绝'
   if (error.code === '23503') return '该题集已有做题记录，暂时无法删除'
   if (error.code === '23505') return '同一套题内题目序号重复，请检查后重试'
-  return `${fallback}：${error.message}`
+  console.error(`${fallback}：`, error.message)
+  return `${fallback}，请稍后重试`
 }
 
 const toAdminQuestion = (row: QuestionRow): AdminQuestionItem => ({

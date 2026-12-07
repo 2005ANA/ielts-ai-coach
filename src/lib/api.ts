@@ -22,8 +22,31 @@ export const AI_ERROR_MESSAGES: Record<AiErrorCode, string> = {
   budget_exceeded: '本月 AI 批改预算已用完，请下月再试',
   upstream_error: 'AI 批改服务暂时不可用，请稍后重试',
   invalid_input: '提交内容有误，请检查后重试',
-  network_error: '网络异常，请检查网络后重试',
+  network_error: '网络异常或请求超时，请检查网络后重试',
 }
+
+/** 页面级错误的统一兜底文案，组件只引用这里的键，不自行拼文案。 */
+export const USER_ERROR_MESSAGES = {
+  unknown: '操作失败，请稍后重试',
+  auth: '登录或注册失败，请稍后重试',
+  loadBank: '题库加载失败，请稍后重试',
+  loadSet: '加载练习内容失败，请稍后重试',
+  loadResult: '加载练习结果失败，请稍后重试',
+  loadStats: '加载学习统计失败，请稍后重试',
+  loadWriting: '加载写作记录失败，请稍后重试',
+  loadSpeaking: '加载口语记录失败，请稍后重试',
+  recentWriting: '加载最近批改记录失败，请稍后重试',
+  recentSpeaking: '加载最近口语记录失败，请稍后重试',
+  saveAttempt: '保存做题记录失败，请稍后重试',
+  adminLoad: '加载题库列表失败，请稍后重试',
+  adminImport: '导入失败，请稍后重试',
+  adminDelete: '删除题集失败，请稍后重试',
+  parseCsv: 'CSV 解析失败，请检查文件格式后重试',
+} as const
+
+export type UserErrorKey = keyof typeof USER_ERROR_MESSAGES
+
+const AI_REQUEST_TIMEOUT_MS = 30_000
 
 export interface CorrectWritingParams {
   task: 'task1' | 'task2'
@@ -87,18 +110,72 @@ const isFiniteNumber = (value: unknown): value is number =>
 const isServerErrorCode = (value: unknown): value is ServerErrorCode =>
   SERVER_ERROR_CODES.some((code) => code === value)
 
+const CJK_PATTERN = /[\u4e00-\u9fa5]/
+
+/** 数据层已经中文化的错误直接透传，其余（网络、未知异常）统一使用集中文案。 */
+export function toUserMessage(error: unknown, fallback: UserErrorKey = 'unknown'): string {
+  if (error instanceof Error) {
+    const message = error.message.trim()
+    if (message && CJK_PATTERN.test(message)) return message
+  }
+  return USER_ERROR_MESSAGES[fallback]
+}
+
+/** 把 Supabase Auth 的错误码映射为中文提示，原始英文只写入控制台。 */
+export function toAuthErrorMessage(error: unknown): string {
+  const source = isRecord(error) ? error : null
+  const code = typeof source?.code === 'string' ? source.code : ''
+  const message = typeof source?.message === 'string' ? source.message : ''
+  const text = `${code} ${message}`.toLowerCase()
+
+  if (message) console.error('认证操作失败：', message)
+
+  if (text.includes('invalid login credentials') || text.includes('invalid_credentials')) {
+    return '邮箱或密码错误，请检查后重试'
+  }
+  if (text.includes('email not confirmed') || text.includes('email_not_confirmed')) {
+    return '邮箱尚未验证，请先查收验证邮件'
+  }
+  if (
+    text.includes('already registered') ||
+    text.includes('user_already_exists') ||
+    text.includes('email_exists')
+  ) {
+    return '该邮箱已注册，请直接登录'
+  }
+  if (text.includes('password should be at least') || text.includes('weak_password')) {
+    return '密码强度不足，请至少使用 6 位字符'
+  }
+  if (text.includes('rate limit') || text.includes('too many requests')) {
+    return '操作过于频繁，请稍后再试'
+  }
+  if (text.includes('signup') && text.includes('disabled')) {
+    return '当前项目未开放注册'
+  }
+  if (text.includes('failed to fetch') || text.includes('network')) {
+    return '网络连接失败，请检查网络后重试'
+  }
+  if (text.includes('invalid email') || text.includes('email_address_invalid')) {
+    return '邮箱格式不正确'
+  }
+  return USER_ERROR_MESSAGES.auth
+}
+
 const toFailure = (
   error: AiErrorCode,
-  serverMessage: string,
   remainingToday?: number,
+  message: string = AI_ERROR_MESSAGES[error],
 ): AiFailure => {
-  const result: AiFailure = {
-    ok: false,
-    error,
-    message: serverMessage.trim() || AI_ERROR_MESSAGES[error],
-  }
+  const result: AiFailure = { ok: false, error, message }
   if (remainingToday !== undefined) result.remainingToday = remainingToday
   return result
+}
+
+const fromServerError = (serverError: ServerError): AiFailure => {
+  if (serverError.message) {
+    console.warn(`AI 批改返回 ${serverError.error}：${serverError.message}`)
+  }
+  return toFailure(serverError.error, serverError.remainingToday)
 }
 
 const parseServerError = (value: unknown): ServerError | null => {
@@ -114,13 +191,13 @@ const parseSuccess = (value: unknown): CorrectWritingResult => {
   if (!isRecord(value) || value.ok !== true) {
     const serverError = parseServerError(value)
     if (serverError) {
-      return toFailure(serverError.error, serverError.message, serverError.remainingToday)
+      return fromServerError(serverError)
     }
-    return toFailure('upstream_error', '')
+    return toFailure('upstream_error')
   }
 
   if (typeof value.submissionId !== 'string' || !isBandReport(value.report)) {
-    return toFailure('upstream_error', '服务返回了无法识别的报告，请稍后重试')
+    return toFailure('upstream_error', undefined, '服务返回了无法识别的报告，请稍后重试')
   }
 
   return {
@@ -145,34 +222,34 @@ const mapHttpError = async (error: FunctionsHttpError): Promise<AiFailure> => {
   }
 
   if (serverError) {
-    return toFailure(serverError.error, serverError.message, serverError.remainingToday)
+    return fromServerError(serverError)
   }
   if (response?.status === 401) {
-    return toFailure('unauthorized', '')
+    return toFailure('unauthorized')
   }
-  return toFailure('upstream_error', '')
+  return toFailure('upstream_error')
 }
 
 const mapInvokeError = async (error: unknown): Promise<AiFailure> => {
   if (error instanceof FunctionsHttpError) return mapHttpError(error)
   if (error instanceof FunctionsFetchError || error instanceof FunctionsRelayError) {
-    return toFailure('network_error', '')
+    return toFailure('network_error')
   }
   console.error('调用 AI 批改失败：', error)
-  return toFailure('upstream_error', '')
+  return toFailure('upstream_error')
 }
 
 const parseSpeakingSuccess = (value: unknown): CorrectSpeakingResult => {
   if (!isRecord(value) || value.ok !== true) {
     const serverError = parseServerError(value)
     if (serverError) {
-      return toFailure(serverError.error, serverError.message, serverError.remainingToday)
+      return fromServerError(serverError)
     }
-    return toFailure('upstream_error', '')
+    return toFailure('upstream_error')
   }
 
   if (typeof value.submissionId !== 'string' || !isSpeakingFeedback(value.report)) {
-    return toFailure('upstream_error', '服务返回了无法识别的口语反馈，请稍后重试')
+    return toFailure('upstream_error', undefined, '服务返回了无法识别的口语反馈，请稍后重试')
   }
 
   return {
@@ -190,13 +267,14 @@ export const correctSpeaking = async (
   try {
     const { data, error } = await supabase.functions.invoke<unknown>('ai-correct', {
       body: { kind: 'speaking', ...params },
+      timeout: AI_REQUEST_TIMEOUT_MS,
     })
 
     if (error) return await mapInvokeError(error)
     return parseSpeakingSuccess(data)
   } catch (cause) {
     console.error('调用口语批改失败：', cause)
-    return toFailure('network_error', '')
+    return toFailure('network_error')
   }
 }
 
@@ -207,12 +285,13 @@ export const correctWriting = async (
   try {
     const { data, error } = await supabase.functions.invoke<unknown>('ai-correct', {
       body: { kind: 'writing', ...params },
+      timeout: AI_REQUEST_TIMEOUT_MS,
     })
 
     if (error) return await mapInvokeError(error)
     return parseSuccess(data)
   } catch (cause) {
     console.error('调用写作批改失败：', cause)
-    return toFailure('network_error', '')
+    return toFailure('network_error')
   }
 }

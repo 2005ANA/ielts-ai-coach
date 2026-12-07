@@ -27,7 +27,7 @@ import {
   speakingTopicById,
   speakingTopics,
 } from '../data/speaking'
-import { correctSpeaking } from '../lib/api'
+import { correctSpeaking, toUserMessage } from '../lib/api'
 import { formatClock, formatDate, formatDuration } from '../lib/format'
 import { cn } from '../lib/cn'
 import { PageHeader } from '../components/layout/PageHeader'
@@ -70,6 +70,7 @@ export function SpeakingPage() {
   const [loadVersion, setLoadVersion] = useState(0)
   const [recent, setRecent] = useState<SpeakingAttempt[]>([])
   const [recentLoading, setRecentLoading] = useState(true)
+  const [recentError, setRecentError] = useState('')
   const [recentVersion, setRecentVersion] = useState(0)
 
   const topics = useMemo(() => speakingTopics.filter((item) => item.part === part), [part])
@@ -125,9 +126,7 @@ export function SpeakingPage() {
       } catch (error) {
         console.error('加载口语记录失败：', error)
         if (!active) return
-        setLoadError(
-          error instanceof Error ? error.message : '加载口语记录失败，请稍后重试',
-        )
+        setLoadError(toUserMessage(error, 'loadSpeaking'))
         setLoadStatus('error')
       }
     }
@@ -146,18 +145,23 @@ export function SpeakingPage() {
 
     if (!user) {
       setRecent([])
+      setRecentError('')
       setRecentLoading(false)
       return
     }
 
     setRecentLoading(true)
+    setRecentError('')
     void fetchRecentSpeakingSubmissions(user.id, 4)
       .then((items) => {
         if (active) setRecent(items)
       })
       .catch((error: unknown) => {
         console.error('加载最近口语练习失败：', error)
-        if (active) setRecent([])
+        if (active) {
+          setRecentError(toUserMessage(error, 'recentSpeaking'))
+          setRecent([])
+        }
       })
       .finally(() => {
         if (active) setRecentLoading(false)
@@ -582,6 +586,21 @@ export function SpeakingPage() {
               </h3>
               <Badge tone="violet">{recent.length} 次</Badge>
             </div>
+            {recentError && (
+              <div
+                role="alert"
+                className="mt-3 flex flex-wrap items-center gap-2 rounded-xl border border-rose-100 bg-rose-50/60 px-3 py-2 text-xs text-rose-700"
+              >
+                <span className="min-w-0 flex-1">{recentError}</span>
+                <button
+                  type="button"
+                  onClick={() => setRecentVersion((version) => version + 1)}
+                  className="font-medium text-brand hover:text-brand-dark"
+                >
+                  重试
+                </button>
+              </div>
+            )}
             <ul className="mt-3 space-y-2">
               {recentLoading ? (
                 <li className="flex items-center justify-center gap-2 rounded-xl border border-dashed border-line px-3 py-6 text-xs text-ink-muted">
@@ -615,7 +634,7 @@ export function SpeakingPage() {
                   </li>
                 ))
               )}
-              {!recentLoading && !recent.length && (
+              {!recentLoading && !recentError && !recent.length && (
                 <li className="rounded-xl border border-dashed border-line px-3 py-6 text-center text-xs text-ink-muted">
                   完成一次 AI 批改后，记录会出现在这里。
                 </li>

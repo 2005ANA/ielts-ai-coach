@@ -6,6 +6,7 @@ import { useAuth } from '../context/AuthContext'
 import { fetchAttemptById } from '../data/attempts'
 import { fetchListeningSetById } from '../data/listening'
 import { fetchReadingSetById } from '../data/reading'
+import { toUserMessage } from '../lib/api'
 import { questionFromWrong, rehydrateAttempt } from '../lib/attempts'
 import { PageHeader } from '../components/layout/PageHeader'
 import { ResultSummary } from '../components/practice/ResultSummary'
@@ -69,7 +70,7 @@ export function ResultPage() {
       } catch (error) {
         console.error('加载练习结果失败：', error)
         if (!active) return
-        setErrorMessage(error instanceof Error ? error.message : '加载练习结果失败，请稍后重试')
+        setErrorMessage(toUserMessage(error, 'loadResult'))
         setStatus('error')
       }
     }

@@ -35,6 +35,7 @@ import {
 import { subjectMap } from '../data/subjects'
 import { useAuth } from '../context/AuthContext'
 import { formatDate } from '../lib/format'
+import { toUserMessage } from '../lib/api'
 import { difficultyMeta } from '../lib/subjectStyle'
 import { cn } from '../lib/cn'
 import { PageHeader } from '../components/layout/PageHeader'
@@ -90,7 +91,7 @@ export function AdminPage() {
       })
       .catch((error: unknown) => {
         if (active) {
-          setSetsError(error instanceof Error ? error.message : '加载题库列表失败，请稍后重试')
+          setSetsError(toUserMessage(error, 'adminLoad'))
         }
       })
       .finally(() => {
@@ -126,7 +127,7 @@ export function AdminPage() {
       setMapping(autoMapColumns(parsed.columns))
     } catch (error) {
       setFileName('')
-      setParseError(error instanceof Error ? error.message : 'CSV 解析失败，请检查文件格式')
+      setParseError(toUserMessage(error, 'parseCsv'))
     } finally {
       setParsing(false)
     }
@@ -208,7 +209,7 @@ export function AdminPage() {
       setResult(imported)
       setListVersion((value) => value + 1)
     } catch (error) {
-      setImportError(error instanceof Error ? error.message : '导入失败，请稍后重试')
+      setImportError(toUserMessage(error, 'adminImport'))
     } finally {
       setImporting(false)
     }
@@ -231,7 +232,7 @@ export function AdminPage() {
       setListVersion((value) => value + 1)
       setExpandedSetId((current) => (current === set.id ? null : current))
     } catch (error) {
-      setSetsError(error instanceof Error ? error.message : '删除题集失败，请稍后重试')
+      setSetsError(toUserMessage(error, 'adminDelete'))
     } finally {
       setDeletingId(null)
     }

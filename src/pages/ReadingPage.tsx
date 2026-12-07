@@ -6,6 +6,7 @@ import { fetchReadingSetById, readingById } from '../data/reading'
 import { createAttempt } from '../data/attempts'
 import { useAppState } from '../context/AppStateContext'
 import { useAuth } from '../context/AuthContext'
+import { toUserMessage } from '../lib/api'
 import { buildAttemptRecord } from '../lib/score'
 import { useCountdown } from '../hooks/useCountdown'
 import { PageHeader } from '../components/layout/PageHeader'
@@ -31,12 +32,15 @@ export function ReadingPage() {
   const [set, setSet] = useState<QuestionSet | null>(null)
   const [persisted, setPersisted] = useState(false)
   const [loading, setLoading] = useState(true)
+  const [loadError, setLoadError] = useState('')
+  const [reloadKey, setReloadKey] = useState(0)
 
   useEffect(() => {
     let active = true
     setLoading(true)
     setSet(null)
     setPersisted(false)
+    setLoadError('')
 
     fetchReadingSetById(setId)
       .then((remoteSet) => {
@@ -47,6 +51,7 @@ export function ReadingPage() {
       .catch((error: unknown) => {
         console.error('加载阅读题集失败：', error)
         if (active) {
+          setLoadError(toUserMessage(error, 'loadSet'))
           setSet(readingById[setId] ?? null)
           setPersisted(false)
         }
@@ -58,7 +63,7 @@ export function ReadingPage() {
     return () => {
       active = false
     }
-  }, [setId])
+  }, [setId, reloadKey])
 
   if (loading) {
     return (
@@ -69,9 +74,39 @@ export function ReadingPage() {
     )
   }
 
-  if (!set) return <NotFoundPage />
+  if (!set) {
+    if (!loadError) return <NotFoundPage />
 
-  return <ReadingSession set={set} persisted={persisted} />
+    return (
+      <div className="mx-auto max-w-xl py-10">
+        <Card className="flex flex-col items-center gap-3 p-8 text-center">
+          <AlertCircle size={26} className="text-rose-500" />
+          <p className="text-sm text-ink-soft">{loadError}</p>
+          <Button variant="secondary" size="sm" onClick={() => setReloadKey((key) => key + 1)}>
+            重试
+          </Button>
+        </Card>
+      </div>
+    )
+  }
+
+  return (
+    <>
+      {loadError && (
+        <div
+          role="alert"
+          className="mb-4 flex flex-wrap items-center gap-3 rounded-xl border border-amber-100 bg-warn-soft/40 px-4 py-2.5 text-sm text-ink-soft"
+        >
+          <AlertCircle size={16} className="shrink-0 text-amber-500" />
+          <span className="min-w-0 flex-1">{loadError} 当前展示的是本机示例题集。</span>
+          <Button variant="ghost" size="sm" onClick={() => setReloadKey((key) => key + 1)}>
+            重试
+          </Button>
+        </div>
+      )}
+      <ReadingSession set={set} persisted={persisted} />
+    </>
+  )
 }
 
 function ReadingSession({ set, persisted }: { set: QuestionSet; persisted: boolean }) {
@@ -121,7 +156,7 @@ function ReadingSession({ set, persisted }: { set: QuestionSet; persisted: boole
     } catch (error) {
       console.error('交卷失败：', error)
       submittedRef.current = false
-      setSubmitError(error instanceof Error ? error.message : '保存做题记录失败，请稍后重试')
+      setSubmitError(toUserMessage(error, 'saveAttempt'))
     } finally {
       setSubmitting(false)
     }

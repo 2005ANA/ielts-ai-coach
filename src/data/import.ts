@@ -112,7 +112,8 @@ export function parseCsvFile(file: File): Promise<CsvParseResult> {
       skipEmptyLines: 'greedy',
       complete: (results) => {
         if (results.errors.length > 0) {
-          reject(new Error(`CSV 解析失败：${results.errors[0].message}`))
+          console.error('CSV 解析失败：', results.errors[0].message)
+          reject(new Error('CSV 文件解析失败，请检查文件格式后重试'))
           return
         }
 
@@ -145,7 +146,8 @@ export function parseCsvFile(file: File): Promise<CsvParseResult> {
         resolve({ columns, rows })
       },
       error: (error: Error) => {
-        reject(new Error(`CSV 解析失败：${error.message}`))
+        console.error('CSV 解析失败：', error.message)
+        reject(new Error('CSV 文件解析失败，请检查文件格式后重试'))
       },
     })
   })

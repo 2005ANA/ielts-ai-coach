@@ -2,6 +2,7 @@ import { useState, type FormEvent } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { ArrowRight, GraduationCap, LockKeyhole, Mail, ShieldCheck, UserRound } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
+import { toUserMessage } from '../lib/api'
 import { Tabs } from '../components/ui/Tabs'
 import { Button } from '../components/ui/Button'
 import { Badge } from '../components/ui/Badge'
@@ -52,7 +53,7 @@ export function LoginPage() {
         }
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : '操作失败，请稍后重试')
+      setError(toUserMessage(err, 'auth'))
     } finally {
       setSubmitting(false)
     }
