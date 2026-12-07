@@ -67,7 +67,7 @@ const CORS_HEADERS: Record<string, string> = {
   'Access-Control-Allow-Methods': 'POST, OPTIONS',
 }
 
-const DEEPSEEK_TIMEOUT_MS = 25_000
+const DEEPSEEK_TIMEOUT_MS = 45_000
 const DEEPSEEK_ENDPOINT = 'https://api.deepseek.com/chat/completions'
 const DEFAULT_MODEL = 'deepseek-v4-pro'
 
@@ -308,6 +308,7 @@ const callDeepSeek = async (
         temperature: 0.3,
         max_tokens: maxTokens,
         stream: false,
+        thinking: { type: 'disabled' },
       }),
       signal: AbortSignal.timeout(DEEPSEEK_TIMEOUT_MS),
     })
