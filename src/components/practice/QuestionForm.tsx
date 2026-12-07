@@ -137,7 +137,7 @@ function QuestionItem({
                   <label
                     key={option.label}
                     className={cn(
-                      'flex cursor-pointer items-center gap-3 rounded-xl border px-3 py-2.5 text-sm transition-colors',
+                      'flex cursor-pointer items-center gap-3 rounded-xl border px-3 py-2.5 text-sm transition-colors pointer-coarse:min-h-11',
                       active
                         ? 'border-brand/40 bg-brand-soft text-ink'
                         : 'border-line bg-white text-ink-soft hover:border-slate-300 hover:text-ink',

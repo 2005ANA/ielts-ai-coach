@@ -491,7 +491,7 @@ export function SpeakingPage() {
               rows={6}
               disabled={submitting}
               placeholder="例如：My hometown is a medium-sized city in the south-east of China…"
-              className="mt-3 w-full resize-y rounded-xl border border-line bg-white p-4 text-sm leading-relaxed text-ink outline-none transition-colors placeholder:text-ink-muted focus:border-violet-400 focus:ring-4 focus:ring-violet-100 disabled:cursor-not-allowed disabled:bg-slate-50"
+              className="mt-3 w-full resize-y rounded-xl border border-line bg-white p-4 text-base leading-relaxed text-ink outline-none transition-colors placeholder:text-ink-muted focus:border-violet-400 focus:ring-4 focus:ring-violet-100 disabled:cursor-not-allowed disabled:bg-slate-50"
             />
             <div className="mt-3 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
               <Button

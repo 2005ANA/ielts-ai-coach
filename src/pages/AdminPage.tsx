@@ -373,7 +373,7 @@ export function AdminPage() {
                                 next[index] = event.target.value as ImportTarget
                                 setMapping(next)
                               }}
-                              className="h-9 rounded-lg border border-line bg-white px-2.5 text-sm text-ink outline-none focus:border-brand focus:ring-4 focus:ring-brand/10"
+                              className="h-9 rounded-lg border border-line bg-white px-2.5 text-base text-ink outline-none focus:border-brand focus:ring-4 focus:ring-brand/10"
                             >
                               {fieldTargets.map((target) => (
                                 <option key={target.value} value={target.value}>

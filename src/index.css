@@ -69,6 +69,23 @@
     text-rendering: optimizeLegibility;
   }
 
+  @media (pointer: coarse) {
+    button:not(:disabled),
+    [role='button'],
+    [role='tab'],
+    a[href],
+    select {
+      min-height: 44px;
+    }
+
+    button,
+    [role='button'],
+    [role='tab'],
+    select {
+      min-width: 44px;
+    }
+  }
+
   ::selection {
     background: #dbe7ff;
     color: #0f172a;
