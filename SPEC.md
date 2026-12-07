@@ -451,7 +451,7 @@ Prompt 模板集中放在 `supabase/functions/ai-correct/prompts.ts`，与代码
 | `src/App.tsx` | 接入路由守卫；写作用 `?submission=` 深链读历史报告 |
 | `src/context/AppStateContext.tsx` | **去掉 localStorage 作为主数据源**，改为从 Supabase 读写；保留一个 `demoMode` 开关供未登录浏览演示（不产生真实记录） |
 | `src/data/listening.ts` / `reading.ts` / `writing.ts` / `speaking.ts` | 从静态假数据改为「默认种子 + Supabase 查询」适配层；页面调用签名不变 |
-| `src/pages/Profile.tsx` | 统计改从 `attempts` 等表聚合 |
+| `src/pages/ProfilePage.tsx` | 统计改从 `attempts` 等表聚合 |
 | `src/pages/Admin.tsx` | CSV 导入走 papaparse + 字段映射 + 批量入库；用户列表与用量从数据库读 |
 | `src/pages/Writing.tsx` / `Speaking.tsx` | 提交改为调用 `src/lib/api.ts`，不再生成假报告 |
 

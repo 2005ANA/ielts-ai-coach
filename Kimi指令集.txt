@@ -93,7 +93,7 @@
 
 【T13】个人中心与学习统计
 ----------------------------------------
-请阅读 SPEC.md §3.2 与现有 src/pages/Profile.tsx，实现 T13：个人中心与学习统计。
+请阅读 SPEC.md §3.1、§3.4、§6.2 与现有 src/pages/ProfilePage.tsx，实现 T13：个人中心与学习统计。
 把数据源从 localStorage 改为 Supabase：聚合 attempts、writing_submissions、speaking_submissions，展示近 14 天正确率趋势、练习频次、薄弱题型排序；统计逻辑放 src/lib/score.ts 作为纯函数；保留阶段一 SVG/CSS 图表视觉。
 约束：不引入图表库；每个用户只看自己数据；禁止 any。
 完成后跑 npm run build，说明哪些统计会随做题实时更新。
