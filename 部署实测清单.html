@@ -1,0 +1,198 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>雅思网站 · 部署与端到端实测清单（T09–T12）</title>
+<style>
+  :root{
+    --bg:#f6f7fb; --card:#fff; --ink:#1e2233; --muted:#6b7280; --line:#e5e7ef;
+    --brand:#4f46e5; --brand-soft:#eef0ff; --ok:#059669; --ok-soft:#ecfdf5;
+    --warn:#b45309; --warn-soft:#fffbeb; --danger:#dc2626; --danger-soft:#fef2f2;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.7 -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif}
+  .wrap{max-width:940px;margin:0 auto;padding:32px 20px 80px}
+  header{background:linear-gradient(135deg,#4f46e5,#7c3aed);color:#fff;border-radius:20px;padding:28px 30px;box-shadow:0 12px 30px rgba(79,70,229,.18)}
+  header h1{margin:0 0 6px;font-size:23px}
+  header p{margin:0;opacity:.9;font-size:14px}
+  .meta{margin-top:14px;display:flex;flex-wrap:wrap;gap:8px}
+  .meta span{background:rgba(255,255,255,.16);padding:4px 11px;border-radius:99px;font-size:12px}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:22px 24px;margin-top:18px;box-shadow:0 2px 10px rgba(20,20,50,.04)}
+  .card h2{margin:0 0 4px;font-size:18px;display:flex;align-items:center;gap:10px}
+  .num{display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;border-radius:9px;background:var(--brand-soft);color:var(--brand);font-size:14px;font-weight:700;flex:none}
+  .sub{color:var(--muted);font-size:13px;margin:0 0 16px}
+  .step{display:flex;gap:10px;align-items:flex-start;padding:10px 0;border-top:1px dashed var(--line)}
+  .step:first-of-type{border-top:none}
+  .step input[type=checkbox]{margin-top:6px;width:17px;height:17px;accent-color:var(--brand);flex:none;cursor:pointer}
+  .step .body{flex:1;min-width:0}
+  .step .body b{display:block;margin-bottom:2px}
+  .codebox{position:relative;background:#111827;color:#e5e7eb;border-radius:10px;padding:13px 14px;margin:8px 0;font:13px/1.6 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;overflow-x:auto;white-space:pre}
+  .codebox .copy{position:absolute;top:7px;right:7px;background:#374151;color:#d1d5db;border:none;border-radius:6px;padding:3px 9px;font-size:11px;cursor:pointer}
+  .codebox .copy:hover{background:#4b5563;color:#fff}
+  .tag{display:inline-block;font-size:11px;font-weight:600;padding:2px 8px;border-radius:6px;margin-right:6px;vertical-align:middle}
+  .t-ok{background:var(--ok-soft);color:var(--ok)}
+  .t-warn{background:var(--warn-soft);color:var(--warn)}
+  .t-info{background:var(--brand-soft);color:var(--brand)}
+  .note{background:var(--warn-soft);border-left:3px solid #f59e0b;padding:10px 14px;border-radius:0 8px 8px 0;font-size:13px;color:#78350f;margin:10px 0}
+  .okbox{background:var(--ok-soft);border-left:3px solid var(--ok);padding:10px 14px;border-radius:0 8px 8px 0;font-size:13px;color:#065f46;margin:10px 0}
+  table{width:100%;border-collapse:collapse;font-size:13px;margin-top:8px}
+  th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+  th{background:#f9fafb;color:var(--muted);font-weight:600}
+  td code{background:#f3f4f6;padding:1px 5px;border-radius:4px;font-size:12px}
+  a{color:var(--brand)}
+  .small{font-size:12px;color:var(--muted)}
+  details{margin-top:10px}
+  summary{cursor:pointer;color:var(--brand);font-weight:600;font-size:13px}
+  .done{text-decoration:line-through;opacity:.55}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header>
+  <h1>部署与端到端实测清单</h1>
+  <p>雅思学习网站 · AI 批改主线 T09–T12 · 照着从上往下勾即可</p>
+  <div class="meta">
+    <span>项目 ref：hzpkpbhqsxzrzaxoilih</span>
+    <span>region：Asia-Pacific（新加坡）</span>
+    <span>预计花费：几分钱</span>
+    <span>更新：2026-12-04</span>
+  </div>
+</header>
+
+<div class="card">
+  <h2><span class="num">0</span>开工前状态（已替你核对）</h2>
+  <p class="sub">这些我已验证过，不用重复做。</p>
+  <div class="step"><input type="checkbox" checked disabled><div class="body"><b>代码已提交</b>最新 commit <code>71a7f4c</code>，工作区干净，build 与 deno check 全通过。</div></div>
+  <div class="step"><input type="checkbox" checked disabled><div class="body"><b>前端已连到你的 Supabase 项目</b><code>.env.local</code> 里 URL 与 publishable key 格式都正确，不用改。</div></div>
+  <div class="step"><input type="checkbox" checked disabled><div class="body"><b>数据库表已就绪</b>T02 迁移已在 Dashboard 执行，写作/口语/用量表都在。</div></div>
+  <div class="note"><b>纠正一个说法：</b>Kimi 之前说"本机没 Docker 所以没法部署"——不对。部署到<b>远端项目不需要 Docker</b>，只有本地起模拟环境才要。用 <code>npx</code> 临时拉 CLI 就能部署。</div>
+</div>
+
+<div class="card">
+  <h2><span class="num">1</span>补齐 Secrets（Dashboard 网页操作）</h2>
+  <p class="sub">路径：Supabase Dashboard → 左侧 <b>Edge Functions</b> → 顶部 <b>Secrets</b> 标签。你 T09 已填了前三项，这次补后三项。</p>
+  <table>
+    <tr><th>变量名</th><th>建议值</th><th>说明</th></tr>
+    <tr><td><code>DEEPSEEK_API_KEY</code></td><td>已填 ✓</td><td>不用动</td></tr>
+    <tr><td><code>DAILY_LIMIT</code></td><td>已填 5 ✓</td><td>每人每日批改次数</td></tr>
+    <tr><td><code>MONTHLY_BUDGET_CNY</code></td><td>已填 100 ✓</td><td>全站月度预算（元）</td></tr>
+    <tr><td><code>DEEPSEEK_MODEL</code></td><td><code>deepseek-flash</code></td><td>想更强就用 <code>deepseek-v4-pro</code>（更贵）</td></tr>
+    <tr><td><code>UNIT_PRICE_IN</code></td><td><code>0.0000021</code></td><td>元/token，flash 峰时估算；用 pro 填 <code>0.0000094</code></td></tr>
+    <tr><td><code>UNIT_PRICE_OUT</code></td><td><code>0.0000085</code></td><td>元/token，flash 峰时估算；用 pro 填 <code>0.000028</code></td></tr>
+  </table>
+  <div class="note"><b>单价必填非 0。</b>留空或 0 会让 <code>cost_cny</code> 永远算成 0，月度预算闸门失效、验收 SQL 也过不了。上表是按"峰时、1 美元≈7.1 元"的保守估算；真实价格以 <a href="https://api-docs.deepseek.com/quick_start/pricing" target="_blank">DeepSeek 官网定价页</a>为准，分批调价/缓存命中会更便宜，估算偏高不影响功能。模型名 <code>deepseek-chat</code>/<code>deepseek-reasoner</code> 已下线，别用。</div>
+  <div class="step"><input type="checkbox"><div class="body"><b>每一项都点了保存</b>Secrets 通常逐个保存，确认 6 项都已出现在列表里。</div></div>
+</div>
+
+<div class="card">
+  <h2><span class="num">2</span>部署 Edge Function（本机终端）</h2>
+  <p class="sub">打开终端，逐条执行。第一次会下载 CLI、弹浏览器授权、问数据库密码，属正常。</p>
+  <div class="step"><input type="checkbox"><div class="body"><b>① 登录 Supabase</b><div class="codebox"><button class="copy">复制</button>npx -y supabase@latest login</div><span class="small">会打开浏览器让你授权，完成后终端显示 Logged in。</span></div></div>
+  <div class="step"><input type="checkbox"><div class="body"><b>② 关联你的项目</b><div class="codebox"><button class="copy">复制</button>npx -y supabase@latest link --project-ref hzpkpbhqsxzrzaxoilih</div><span class="small">会要数据库密码——就是建项目时设的那个。忘了可在 Dashboard → Project Settings → Database 里重置。</span></div></div>
+  <div class="step"><input type="checkbox"><div class="body"><b>③ 部署函数</b><div class="codebox"><button class="copy">复制</button>npx -y supabase@latest functions deploy ai-correct --no-verify-jwt</div><span class="small">看到 <code>Deployed</code> 即成功。这一步把 index.ts + prompts.ts 一起上传。</span></div></div>
+  <div class="note"><b>为什么带 <code>--no-verify-jwt</code>？</b>实测阶段要能测到函数内部返回的结构化 401（不带 token 时），所以让网关放行、由函数自己验。函数内部已有完整 Bearer 鉴权，不是裸奔。正式上线若想加网关层二次校验，在 Dashboard 把该函数的 <code>verify_jwt</code> 打开即可，功能不受影响。</div>
+</div>
+
+<div class="card">
+  <h2><span class="num">3</span>功能实测（网页操作，最直观）</h2>
+  <p class="sub">这一步走真实用户路径，无需 curl。先启动前端：<code>npm run dev</code>，浏览器打开 <code>http://localhost:5173</code>。</p>
+  <div class="step"><input type="checkbox"><div class="body"><b>登录测试账号</b>用你之前建的那个账号（display_name=test）登录。</div></div>
+  <div class="step"><input type="checkbox"><div class="body"><b>写作批改</b>进写作页 → 点"载入示例作文" → 点"开始批改"。<b>验收：</b>10–30 秒内出现完整报告（环形总分、四项评分、comment、优点、改进、逐句升级）。</div></div>
+  <div class="step"><input type="checkbox"><div class="body"><b>深链回看</b>批改完成后地址栏变成 <code>?submission=...</code>。刷新页面，报告仍在（说明从数据库读取成功）。</div></div>
+  <div class="step"><input type="checkbox"><div class="body"><b>最近批改</b>右侧"最近批改"列表出现刚才那篇；再刷新一次仍在。</div></div>
+  <div class="step"><input type="checkbox"><div class="body"><b>口语批改</b>进口语页 → 填一段英文转写 → 提交。<b>验收：</b>出反馈（总分、四项评分、转写、亮点、建议），刷新后深链可回看。</div></div>
+  <div class="okbox">以上全过 = 写作/口语/落库/深链全链路打通。这是最核心的验收。</div>
+</div>
+
+<div class="card">
+  <h2><span class="num">4</span>闸门实测（可选，用 curl）</h2>
+  <p class="sub">验证限次与错误结构。需要测试账号的登录邮箱和密码。</p>
+  <div class="step"><input type="checkbox"><div class="body"><b>取 access_token</b><div class="codebox"><button class="copy">复制</button>export URL="https://hzpkpbhqsxzrzaxoilih.supabase.co"
+export AK="粘贴你的 publishable key"
+TOKEN=$(curl -s -X POST "$URL/auth/v1/token?grant_type=password" \
+  -H "apikey: $AK" -H "Content-Type: application/json" \
+  -d '{"email":"你的邮箱","password":"你的密码"}' | jq -r '.access_token')
+echo ${#TOKEN}   # 输出一串数字=成功</div></div></div>
+  <div class="step"><input type="checkbox"><div class="body"><b>无 token → 结构化 401</b><div class="codebox"><button class="copy">复制</button>curl -s -X POST "$URL/functions/v1/ai-correct" \
+  -H "Content-Type: application/json" -d '{"kind":"writing"}' | jq
+# 期望: {"ok":false,"error":"unauthorized",...}</div></div></div>
+  <div class="step"><input type="checkbox"><div class="body"><b>限次：连调 6 次写作，第 6 次被拦</b><div class="codebox"><button class="copy">复制</button>for i in 1 2 3 4 5 6; do
+  curl -s -X POST "$URL/functions/v1/ai-correct" \
+    -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
+    -d '{"kind":"writing","task":"task2","promptId":"w-task2-1","content":"Some people believe university education should be free. To what extent do you agree? In my opinion there are clear benefits although costs must be considered."}' \
+    | jq -c '{ok,error,remainingToday}'
+done
+# 期望: 前5次 ok=true，第6次 error="limit_exceeded", remainingToday=0</div><span class="small">注意：这 5 次会真实调用 DeepSeek，花几分钱。写完记得回 Dashboard 把 <code>DAILY_LIMIT</code> 调回 5（若改过）。</span></div></div>
+  <details><summary>预算闸门怎么测（要造一条 ¥100 用量记录）</summary>
+    <p class="small">在 Dashboard → SQL Editor 执行下面这段，把某个用户当月用量顶到预算以上，再调用一次应返回 <code>budget_exceeded</code>。测完 delete 清理。</p>
+    <div class="codebox"><button class="copy">复制</button>-- 先用 Step 4 的 SQL 拿到 user_id，再插入：
+insert into public.ai_usage (user_id, kind, cost_cny, model)
+values ('粘贴user-id', 'writing', 100, 'test-budget');
+-- 然后带 token 调一次函数，期望 error=budget_exceeded
+-- 清理：
+delete from public.ai_usage where model='test-budget';</div>
+  </details>
+</div>
+
+<div class="card">
+  <h2><span class="num">5</span>核对落库（Dashboard → SQL Editor）</h2>
+  <p class="sub">逐条粘贴执行，确认真实数据写进去了。</p>
+  <div class="step"><input type="checkbox"><div class="body"><b>写作提交</b><div class="codebox"><button class="copy">复制</button>select id, status, word_count,
+       report-&gt;&gt;'overall' as overall,
+       jsonb_array_length(report-&gt;'criteria') as criteria_count,
+       created_at
+from public.writing_submissions
+order by created_at desc limit 3;
+-- 期望: status=done, overall 有分, criteria_count=4</div></div></div>
+  <div class="step"><input type="checkbox"><div class="body"><b>口语提交</b><div class="codebox"><button class="copy">复制</button>select id, status,
+       report-&gt;&gt;'overall' as overall,
+       report-&gt;&gt;'fluency' as fluency,
+       created_at
+from public.speaking_submissions
+order by created_at desc limit 3;
+-- 期望: status=done, overall/fluency 有分</div></div></div>
+  <div class="step"><input type="checkbox"><div class="body"><b>用量与成本</b><div class="codebox"><button class="copy">复制</button>select user_id, kind, tokens_in, tokens_out, cost_cny, model, created_at
+from public.ai_usage
+order by created_at desc limit 5;
+-- 期望: tokens_in/out 非0, cost_cny 非0, model=你配置的模型</div></div></div>
+  <div class="okbox">全部符合预期 → T09–T12 端到端验收通过，可以放心继续 T13（个人中心统计）。</div>
+</div>
+
+<div class="card">
+  <h2><span class="num">?</span>出问题怎么排查</h2>
+  <details><summary>部署时 login / link 卡住或报错</summary>
+    <p class="small">① 确保网络能访问 Supabase；② link 要的是<b>数据库密码</b>不是登录密码；③ 实在不行改用 Dashboard 在线部署：Edge Functions 页面 → 新建函数 ai-correct → 但该项目有两个文件，在线编辑器对多文件支持差，建议优先 CLI。</p>
+  </details>
+  <details><summary>批改一直转圈 / 报 upstream_error</summary>
+    <p class="small">去 Dashboard → Edge Functions → ai-correct → Logs 看报错。常见：DEEPSEEK_API_KEY 错、模型名不对、DeepSeek 余额不足、模型返回结构不符（会记日志）。</p>
+  </details>
+  <details><summary>登录失败</summary>
+    <p class="small">确认前端 <code>.env.local</code> 的 URL/key 与部署项目一致（都是 hzpkpbhqsxzrzaxoilih）。改过 env 要重启 <code>npm run dev</code>。</p>
+  </details>
+  <details><summary>成本还是 0</summary>
+    <p class="small">UNIT_PRICE_IN / UNIT_PRICE_OUT 没保存成功，或函数部署在填 Secrets 之前。确认 Secrets 后<b>重新部署一次</b>函数。</p>
+  </details>
+  <p class="small" style="margin-top:16px">把每一步的结果（尤其是截图或报错日志）贴回对话，我继续帮你核验。</p>
+</div>
+
+</div>
+<script>
+document.querySelectorAll('.copy').forEach(function(btn){
+  btn.addEventListener('click', function(){
+    var box = btn.parentElement;
+    var text = box.textContent.replace('复制','').trim();
+    function done(){ var o=btn.textContent; btn.textContent='已复制'; setTimeout(function(){btn.textContent=o;},1200); }
+    if(navigator.clipboard && window.isSecureContext){ navigator.clipboard.writeText(text).then(done).catch(fallback); }
+    else { fallback(); }
+    function fallback(){
+      var ta=document.createElement('textarea'); ta.value=text; ta.style.position='fixed'; ta.style.opacity='0';
+      document.body.appendChild(ta); ta.select();
+      try{ document.execCommand('copy'); done(); }catch(e){ btn.textContent='请手动复制'; }
+      document.body.removeChild(ta);
+    }
+  });
+});
+</script>
+</body>
+</html>

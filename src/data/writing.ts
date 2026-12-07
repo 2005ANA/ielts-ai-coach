@@ -71,6 +71,21 @@ export async function fetchWritingSubmissionById(
   return stored ? toWritingSubmission(stored) : null
 }
 
+export async function countWritingSubmissions(userId: string): Promise<number> {
+  const { count, error } = await supabase
+    .from('writing_submissions')
+    .select('id', { count: 'exact', head: true })
+    .eq('user_id', userId)
+    .eq('status', 'done')
+
+  if (error) {
+    console.error('统计写作批改次数失败：', error.message)
+    throw new Error('统计写作批改次数失败，请稍后重试')
+  }
+
+  return count ?? 0
+}
+
 export async function fetchRecentWritingSubmissions(
   userId: string,
   limit = 5,

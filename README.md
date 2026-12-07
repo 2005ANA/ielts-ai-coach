@@ -5,7 +5,9 @@
 ## 当前状态
 
 - **阶段一：已完成并通过验证**。10 个页面、完整学习流程、响应式布局、本地记录持久化。
-- **阶段二：进行中**。T01（工程配置）、T02（建表 / RLS / 触发器，已在 Supabase Dashboard 执行并验证）、T03（Supabase Auth 认证上下文，本地登录实测通过）、T04（路由守卫与角色）、T05（题库数据层与筛选，含练习页断链修复）、T06（后台 CSV 导入，已用 10 行示例 CSV 实测入库）、T07（听力/阅读判分改造，attempts 已落库）、T08（结果页改为按 attemptId 读数据库，含越权与空态处理）、T09（ai-correct 骨架：Bearer 鉴权、UTC+8 当日限次、全站月度预算）、T10（DeepSeek 写作批改：prompt、BandReport 校验、submissions 与 ai_usage 落库、前端 api 封装）、T11（写作页接入 AI 批改：批改中/失败态、真实 BandReport 渲染、`?submission=` 深链从数据库回看）、T12（口语批改接入 AI：SpeakingFeedback 校验、speaking_submissions 与 ai_usage 落库、口语页批改中/失败态与 `?submission=` 深链）已完成；下一步 T13（个人中心与学习统计）。
+- **阶段二：进行中**。T01（工程配置）、T02（建表 / RLS / 触发器，已在 Supabase Dashboard 执行并验证）、T03（Supabase Auth 认证上下文，本地登录实测通过）、T04（路由守卫与角色）、T05（题库数据层与筛选，含练习页断链修复）、T06（后台 CSV 导入，已用 10 行示例 CSV 实测入库）、T07（听力/阅读判分改造，attempts 已落库）、T08（结果页改为按 attemptId 读数据库，含越权与空态处理）、T09（ai-correct 骨架：Bearer 鉴权、UTC+8 当日限次、全站月度预算）、T10（DeepSeek 写作批改：prompt、BandReport 校验、submissions 与 ai_usage 落库、前端 api 封装）、T11（写作页接入 AI 批改：批改中/失败态、真实 BandReport 渲染、`?submission=` 深链从数据库回看）、T12（口语批改接入 AI：SpeakingFeedback 校验、speaking_submissions 与 ai_usage 落库、口语页批改中/失败态与 `?submission=` 深链）、T13（个人中心统计改从 Supabase 聚合，趋势图/频次/薄弱题型/历史列表全部按 user_id 隔离）已完成；下一步 T14（后台管理页）。
+
+- **真实链路已部署验证**：`ai-correct` 已部署到 Supabase 项目 `hzpkpbhqsxzrzaxoilih`，写作与口语批改均端到端跑通；因 DeepSeek V4 默认开启思考模式导致 25s 超时，已改为关闭思考 + 45s 超时（`21ac73d`）。数据库已确认 submissions 落库、`ai_usage` 成本非 0。
 
 ## 文档导航（唯一事实来源）
 

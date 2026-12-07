@@ -75,6 +75,21 @@ export async function fetchSpeakingSubmissionById(
   return stored ? toSpeakingAttempt(stored) : null
 }
 
+export async function countSpeakingSubmissions(userId: string): Promise<number> {
+  const { count, error } = await supabase
+    .from('speaking_submissions')
+    .select('id', { count: 'exact', head: true })
+    .eq('user_id', userId)
+    .eq('status', 'done')
+
+  if (error) {
+    console.error('统计口语练习次数失败：', error.message)
+    throw new Error('统计口语练习次数失败，请稍后重试')
+  }
+
+  return count ?? 0
+}
+
 export async function fetchRecentSpeakingSubmissions(
   userId: string,
   limit = 4,

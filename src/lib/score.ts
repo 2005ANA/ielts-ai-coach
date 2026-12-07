@@ -64,6 +64,204 @@ export interface GradeResult {
   wrong: WrongAnswer[]
 }
 
+export interface AttemptStatSource {
+  score: number
+  total: number
+  accuracy: number
+  finishedAt: string
+  answers: readonly { questionId: string; correct: boolean }[]
+}
+
+export interface AttemptSummaryStats {
+  count: number
+  questions: number
+  correct: number
+  avgAccuracy: number
+  avgBand: number
+}
+
+export interface AccuracyTrendPoint {
+  date: string
+  timestamp: number
+  attempts: number
+  questions: number
+  correct: number
+  accuracy: number | null
+}
+
+export type PracticeKind = 'practice' | 'writing' | 'speaking'
+
+export interface PracticeActivity {
+  kind: PracticeKind
+  at: string
+}
+
+export interface PracticeFrequencyPoint {
+  date: string
+  timestamp: number
+  practice: number
+  writing: number
+  speaking: number
+  total: number
+}
+
+export interface WeakQuestionType {
+  tag: string
+  correct: number
+  total: number
+  accuracy: number
+}
+
+const startOfLocalDay = (date: Date): Date =>
+  new Date(date.getFullYear(), date.getMonth(), date.getDate())
+
+const localDateKey = (date: Date): string => {
+  const year = date.getFullYear()
+  const month = String(date.getMonth() + 1).padStart(2, '0')
+  const day = String(date.getDate()).padStart(2, '0')
+  return `${year}-${month}-${day}`
+}
+
+const buildDayWindow = (days: number, now: Date): { date: Date; key: string }[] => {
+  const end = startOfLocalDay(now)
+  const total = Math.max(1, Math.floor(days))
+  const window: { date: Date; key: string }[] = []
+
+  for (let offset = total - 1; offset >= 0; offset -= 1) {
+    const date = new Date(end)
+    date.setDate(end.getDate() - offset)
+    window.push({ date, key: localDateKey(date) })
+  }
+
+  return window
+}
+
+export const summarizeAttempts = (
+  attempts: readonly AttemptStatSource[],
+): AttemptSummaryStats => {
+  if (!attempts.length) {
+    return { count: 0, questions: 0, correct: 0, avgAccuracy: 0, avgBand: 0 }
+  }
+
+  let questions = 0
+  let correct = 0
+
+  attempts.forEach((attempt) => {
+    questions += attempt.total
+    correct += attempt.score
+  })
+
+  const avgBand =
+    attempts.reduce((sum, attempt) => sum + bandFromAccuracy(attempt.accuracy), 0) /
+    attempts.length
+
+  return {
+    count: attempts.length,
+    questions,
+    correct,
+    avgAccuracy: questions > 0 ? correct / questions : 0,
+    avgBand,
+  }
+}
+
+/** 按本地自然日聚合正确率，并补齐没有练习的日期（accuracy 为 null）。 */
+export const buildAccuracyTrend = (
+  attempts: readonly AttemptStatSource[],
+  days = 14,
+  now: Date = new Date(),
+): AccuracyTrendPoint[] => {
+  const buckets = new Map<string, { attempts: number; questions: number; correct: number }>()
+
+  attempts.forEach((attempt) => {
+    const finishedAt = new Date(attempt.finishedAt)
+    if (Number.isNaN(finishedAt.getTime())) return
+
+    const key = localDateKey(finishedAt)
+    const bucket = buckets.get(key) ?? { attempts: 0, questions: 0, correct: 0 }
+    bucket.attempts += 1
+    bucket.questions += attempt.total
+    bucket.correct += attempt.score
+    buckets.set(key, bucket)
+  })
+
+  return buildDayWindow(days, now).map(({ date, key }) => {
+    const bucket = buckets.get(key) ?? { attempts: 0, questions: 0, correct: 0 }
+
+    return {
+      date: key,
+      timestamp: date.getTime(),
+      attempts: bucket.attempts,
+      questions: bucket.questions,
+      correct: bucket.correct,
+      accuracy: bucket.questions > 0 ? bucket.correct / bucket.questions : null,
+    }
+  })
+}
+
+/** 按本地自然日统计练习频次，听力 / 阅读、写作、口语分开计数。 */
+export const buildPracticeFrequency = (
+  activities: readonly PracticeActivity[],
+  days = 14,
+  now: Date = new Date(),
+): PracticeFrequencyPoint[] => {
+  const buckets = new Map<string, { practice: number; writing: number; speaking: number }>()
+
+  activities.forEach((activity) => {
+    const at = new Date(activity.at)
+    if (Number.isNaN(at.getTime())) return
+
+    const key = localDateKey(at)
+    const bucket = buckets.get(key) ?? { practice: 0, writing: 0, speaking: 0 }
+    bucket[activity.kind] += 1
+    buckets.set(key, bucket)
+  })
+
+  return buildDayWindow(days, now).map(({ date, key }) => {
+    const bucket = buckets.get(key) ?? { practice: 0, writing: 0, speaking: 0 }
+
+    return {
+      date: key,
+      timestamp: date.getTime(),
+      practice: bucket.practice,
+      writing: bucket.writing,
+      speaking: bucket.speaking,
+      total: bucket.practice + bucket.writing + bucket.speaking,
+    }
+  })
+}
+
+/** 按题型标签聚合正确率，从低到高排序（正确率相同则样本量大的靠前）。 */
+export const rankWeakQuestionTypes = (
+  attempts: readonly { answers: readonly { questionId: string; correct: boolean }[] }[],
+  tagById: Readonly<Record<string, string>>,
+): WeakQuestionType[] => {
+  const buckets = new Map<string, { correct: number; total: number }>()
+
+  attempts.forEach((attempt) => {
+    attempt.answers.forEach((answer) => {
+      const tag = tagById[answer.questionId]
+      if (!tag) return
+
+      const bucket = buckets.get(tag) ?? { correct: 0, total: 0 }
+      bucket.total += 1
+      if (answer.correct) bucket.correct += 1
+      buckets.set(tag, bucket)
+    })
+  })
+
+  return [...buckets.entries()]
+    .map(([tag, bucket]) => ({
+      tag,
+      correct: bucket.correct,
+      total: bucket.total,
+      accuracy: bucket.total > 0 ? bucket.correct / bucket.total : 0,
+    }))
+    .sort(
+      (a, b) =>
+        a.accuracy - b.accuracy || b.total - a.total || a.tag.localeCompare(b.tag),
+    )
+}
+
 export const gradeQuestions = (
   questions: readonly Question[],
   answers: Record<string, string | string[]>,
