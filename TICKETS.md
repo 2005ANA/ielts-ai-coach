@@ -413,7 +413,7 @@ T01 → T02 → T03 → T04 → T05 → T06 → T07 → T08 → T09 → T10
 - **对应 PRD**：F7 / F2
 - **前置**：T07、T08、T11、T12
 - **目标**：个人中心从数据库读数据，趋势图与薄弱项随做题更新。
-- **改动文件**：`src/pages/Profile.tsx`、`src/lib/score.ts`（统计纯函数）。
+- **改动文件**：`src/pages/ProfilePage.tsx`、`src/lib/score.ts`（统计纯函数）。
 - **实施要点**：
   - 从 `attempts`、`writing_submissions`、`speaking_submissions` 聚合统计。
   - 正确率趋势（近 14 天）、练习频次、薄弱题型按正确率排序。
