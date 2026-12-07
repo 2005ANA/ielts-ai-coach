@@ -39,6 +39,7 @@ export const USER_ERROR_MESSAGES = {
   recentSpeaking: '加载最近口语记录失败，请稍后重试',
   saveAttempt: '保存做题记录失败，请稍后重试',
   adminLoad: '加载题库列表失败，请稍后重试',
+  adminOverview: '加载用户与用量失败，请稍后重试',
   adminImport: '导入失败，请稍后重试',
   adminDelete: '删除题集失败，请稍后重试',
   parseCsv: 'CSV 解析失败，请检查文件格式后重试',

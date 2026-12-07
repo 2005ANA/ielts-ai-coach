@@ -4,23 +4,28 @@ import {
   CheckCircle2,
   ChevronDown,
   ChevronUp,
+  Coins,
   Database,
   Download,
   FileSpreadsheet,
   FileUp,
+  Gauge,
   Layers,
   Loader2,
   RefreshCw,
   ShieldCheck,
   Trash2,
   UploadCloud,
+  Users,
 } from 'lucide-react'
 import {
   deleteQuestionSet,
+  fetchAdminOverview,
   fetchAdminQuestionSets,
   fieldTargets,
   importQuestionSet,
   sampleCsvContent,
+  type AdminOverview,
   type AdminQuestionSetItem,
 } from '../data/admin'
 import {
@@ -42,6 +47,7 @@ import { PageHeader } from '../components/layout/PageHeader'
 import { Badge } from '../components/ui/Badge'
 import { Button } from '../components/ui/Button'
 import { Card } from '../components/ui/Card'
+import { ProgressBar } from '../components/ui/ProgressBar'
 
 const targetLabel = (target: ImportTarget): string =>
   fieldTargets.find((item) => item.value === target)?.label ?? target
@@ -78,6 +84,10 @@ export function AdminPage() {
   const [listVersion, setListVersion] = useState(0)
   const [expandedSetId, setExpandedSetId] = useState<string | null>(null)
   const [deletingId, setDeletingId] = useState<string | null>(null)
+  const [overview, setOverview] = useState<AdminOverview | null>(null)
+  const [overviewLoading, setOverviewLoading] = useState(true)
+  const [overviewError, setOverviewError] = useState<string | null>(null)
+  const [overviewVersion, setOverviewVersion] = useState(0)
   const inputRef = useRef<HTMLInputElement>(null)
 
   useEffect(() => {
@@ -102,6 +112,27 @@ export function AdminPage() {
       active = false
     }
   }, [listVersion])
+
+  useEffect(() => {
+    let active = true
+    setOverviewLoading(true)
+    setOverviewError(null)
+
+    fetchAdminOverview()
+      .then((data) => {
+        if (active) setOverview(data)
+      })
+      .catch((error: unknown) => {
+        if (active) setOverviewError(toUserMessage(error, 'adminOverview'))
+      })
+      .finally(() => {
+        if (active) setOverviewLoading(false)
+      })
+
+    return () => {
+      active = false
+    }
+  }, [overviewVersion])
 
   const handleFile = async (file?: File) => {
     if (!file) return
@@ -251,6 +282,141 @@ export function AdminPage() {
 
       <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_320px]">
         <div className="space-y-5">
+          <Card className="overflow-hidden">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line px-5 py-4 md:px-6">
+              <div>
+                <h2 className="flex items-center gap-2 text-base font-semibold text-ink">
+                  <Users size={17} className="text-brand" />
+                  用户与用量
+                </h2>
+                <p className="mt-0.5 text-xs text-ink-muted">
+                  读取 profiles / attempts / ai_usage；批改次数以本月 AI 调用行数计。
+                </p>
+              </div>
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => setOverviewVersion((value) => value + 1)}
+                disabled={overviewLoading}
+              >
+                <RefreshCw size={15} className={cn(overviewLoading && 'animate-spin')} />
+                刷新
+              </Button>
+            </div>
+
+            {overviewLoading && !overview ? (
+              <div className="flex items-center justify-center gap-2 px-5 py-10 text-sm text-ink-muted md:px-6">
+                <Loader2 size={16} className="animate-spin" />
+                正在读取用户与用量…
+              </div>
+            ) : overviewError ? (
+              <div className="flex flex-wrap items-center justify-between gap-3 bg-danger-soft/30 px-5 py-4 md:px-6">
+                <div className="flex items-start gap-2">
+                  <AlertCircle size={16} className="mt-0.5 shrink-0 text-danger" />
+                  <p className="text-sm text-ink-soft">{overviewError}</p>
+                </div>
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => setOverviewVersion((value) => value + 1)}
+                >
+                  重试
+                </Button>
+              </div>
+            ) : overview ? (
+              <div className="space-y-4 px-5 py-4 md:px-6">
+                <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+                  <div className="rounded-xl border border-line bg-slate-50/60 p-3">
+                    <p className="flex items-center gap-1.5 text-xs text-ink-muted">
+                      <Users size={14} /> 注册用户
+                    </p>
+                    <p className="mt-1 text-lg font-semibold tabular text-ink">
+                      {overview.users.length}
+                      <span className="ml-1 text-xs font-normal text-ink-muted">人</span>
+                    </p>
+                  </div>
+                  <div className="rounded-xl border border-line bg-slate-50/60 p-3">
+                    <p className="flex items-center gap-1.5 text-xs text-ink-muted">
+                      <Gauge size={14} /> 本月 AI 批改
+                    </p>
+                    <p className="mt-1 text-lg font-semibold tabular text-ink">
+                      {overview.month.calls}
+                      <span className="ml-1 text-xs font-normal text-ink-muted">次</span>
+                    </p>
+                  </div>
+                  <div className="rounded-xl border border-line bg-slate-50/60 p-3">
+                    <p className="flex items-center gap-1.5 text-xs text-ink-muted">
+                      <Database size={14} /> 本月 tokens
+                    </p>
+                    <p className="mt-1 text-lg font-semibold tabular text-ink">
+                      {overview.month.tokensIn}
+                      <span className="mx-1 text-xs font-normal text-ink-muted">/</span>
+                      {overview.month.tokensOut}
+                    </p>
+                  </div>
+                  <div className="rounded-xl border border-line bg-slate-50/60 p-3">
+                    <p className="flex items-center gap-1.5 text-xs text-ink-muted">
+                      <Coins size={14} /> 本月估算成本
+                    </p>
+                    <p className="mt-1 text-lg font-semibold tabular text-ink">
+                      ¥{overview.month.costCny.toFixed(4)}
+                    </p>
+                  </div>
+                </div>
+
+                <div>
+                  <ProgressBar
+                    value={overview.month.costCny}
+                    max={100}
+                    tone={overview.month.costCny >= 100 ? 'danger' : 'brand'}
+                    size="sm"
+                    label={`月度预算 ¥100 · 已用 ${Math.min(100, (overview.month.costCny / 100) * 100).toFixed(2)}%`}
+                  />
+                  <p className="mt-1.5 text-xs text-ink-muted">
+                    本月模型：{overview.month.models.join('、') || '暂无调用'}
+                  </p>
+                </div>
+
+                {overview.users.length === 0 ? (
+                  <div className="rounded-xl bg-slate-50 px-4 py-6 text-center text-sm text-ink-muted">
+                    还没有注册用户。
+                  </div>
+                ) : (
+                  <div className="overflow-x-auto rounded-xl border border-line">
+                    <table className="w-full min-w-[560px] text-left text-sm">
+                      <thead>
+                        <tr className="border-b border-line bg-slate-50/70 text-xs text-ink-muted">
+                          <th className="px-4 py-2.5 font-medium">显示名</th>
+                          <th className="px-4 py-2.5 font-medium">角色</th>
+                          <th className="px-4 py-2.5 font-medium">注册时间</th>
+                          <th className="px-4 py-2.5 font-medium">练习次数</th>
+                          <th className="px-4 py-2.5 font-medium">本月批改</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-line">
+                        {overview.users.map((item) => (
+                          <tr key={item.id} className="hover:bg-slate-50/60">
+                            <td className="px-4 py-2.5 font-medium text-ink">{item.displayName}</td>
+                            <td className="px-4 py-2.5">
+                              <Badge tone={item.role === 'admin' ? 'brand' : 'neutral'}>
+                                {item.role === 'admin' ? '管理员' : '学员'}
+                              </Badge>
+                            </td>
+                            <td className="whitespace-nowrap px-4 py-2.5 text-xs text-ink-muted">
+                              {formatDate(item.createdAt)}
+                            </td>
+                            <td className="px-4 py-2.5 tabular text-ink">{item.attemptCount}</td>
+                            <td className="px-4 py-2.5 tabular text-ink">{item.aiCallCount}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </div>
+            ) : null}
+          </Card>
+
           <Card className="p-5 md:p-6">
             <div className="flex items-center gap-2">
               <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-brand-soft text-brand">

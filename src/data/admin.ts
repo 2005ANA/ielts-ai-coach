@@ -65,6 +65,44 @@ export interface ImportQuestionSetInput {
   userId: string
 }
 
+export interface AdminUserItem {
+  id: string
+  displayName: string
+  role: 'student' | 'admin'
+  createdAt: string
+  attemptCount: number
+  aiCallCount: number
+}
+
+export interface AdminMonthUsage {
+  calls: number
+  tokensIn: number
+  tokensOut: number
+  costCny: number
+  models: string[]
+}
+
+export interface AdminOverview {
+  users: AdminUserItem[]
+  month: AdminMonthUsage
+}
+
+interface AdminProfileRow {
+  id: string
+  display_name: string | null
+  role: string | null
+  created_at: string
+}
+
+interface AdminUsageRow {
+  user_id: string
+  tokens_in: number
+  tokens_out: number
+  cost_cny: number | string
+  model: string | null
+  created_at: string
+}
+
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
 const SUBJECT_IDS: readonly SubjectId[] = ['listening', 'reading', 'writing', 'speaking']
@@ -272,4 +310,96 @@ export async function importQuestionSet({
   }
 
   return { imported: questionRows.length, skipped: preview.errors }
+}
+
+/** 东八区当月起点；AI 用量按该时间点之后的记录统计。 */
+const startOfUtc8Month = (now: Date): string => {
+  const shifted = new Date(now.getTime() + 8 * 60 * 60 * 1000)
+  const year = shifted.getUTCFullYear()
+  const month = shifted.getUTCMonth()
+  return new Date(Date.UTC(year, month, 1) - 8 * 60 * 60 * 1000).toISOString()
+}
+
+const toCount = (value: number | string | null | undefined): number => {
+  const count = Number(value)
+  return Number.isFinite(count) ? count : 0
+}
+
+/**
+ * 管理员视角：用户列表 + 本月 AI 用量。
+ * profiles / attempts / ai_usage 均有管理员 RLS 策略；写作与口语提交表没有，故批改次数以 ai_usage 行数计。
+ */
+export async function fetchAdminOverview(): Promise<AdminOverview> {
+  const monthStart = startOfUtc8Month(new Date())
+
+  const [profilesResult, attemptsResult, usageResult] = await Promise.all([
+    supabase
+      .from('profiles')
+      .select('id, display_name, role, created_at')
+      .order('created_at', { ascending: true })
+      .returns<AdminProfileRow[]>(),
+    supabase.from('attempts').select('user_id').returns<{ user_id: string }[]>(),
+    supabase
+      .from('ai_usage')
+      .select('user_id, tokens_in, tokens_out, cost_cny, model, created_at')
+      .gte('created_at', monthStart)
+      .returns<AdminUsageRow[]>(),
+  ])
+
+  if (profilesResult.error) {
+    console.error('加载用户列表失败：', profilesResult.error.message)
+    throw new Error(describeSupabaseError(profilesResult.error, '加载用户列表失败'))
+  }
+  if (attemptsResult.error) {
+    console.error('统计练习次数失败：', attemptsResult.error.message)
+    throw new Error(describeSupabaseError(attemptsResult.error, '统计练习次数失败'))
+  }
+  if (usageResult.error) {
+    console.error('加载 AI 用量失败：', usageResult.error.message)
+    throw new Error(describeSupabaseError(usageResult.error, '加载 AI 用量失败'))
+  }
+
+  const attemptCounts = new Map<string, number>()
+  for (const row of attemptsResult.data ?? []) {
+    if (typeof row.user_id !== 'string') continue
+    attemptCounts.set(row.user_id, (attemptCounts.get(row.user_id) ?? 0) + 1)
+  }
+
+  const aiCallCounts = new Map<string, number>()
+  const models = new Set<string>()
+  let calls = 0
+  let tokensIn = 0
+  let tokensOut = 0
+  let costCny = 0
+
+  for (const row of usageResult.data ?? []) {
+    calls += 1
+    tokensIn += toCount(row.tokens_in)
+    tokensOut += toCount(row.tokens_out)
+    costCny += toCount(row.cost_cny)
+    if (row.model) models.add(row.model)
+    if (typeof row.user_id === 'string') {
+      aiCallCounts.set(row.user_id, (aiCallCounts.get(row.user_id) ?? 0) + 1)
+    }
+  }
+
+  const users = (profilesResult.data ?? []).map((row): AdminUserItem => ({
+    id: row.id,
+    displayName: row.display_name?.trim() ? row.display_name.trim() : '未命名用户',
+    role: row.role === 'admin' ? 'admin' : 'student',
+    createdAt: row.created_at,
+    attemptCount: attemptCounts.get(row.id) ?? 0,
+    aiCallCount: aiCallCounts.get(row.id) ?? 0,
+  }))
+
+  return {
+    users,
+    month: {
+      calls,
+      tokensIn,
+      tokensOut,
+      costCny,
+      models: [...models],
+    },
+  }
 }
