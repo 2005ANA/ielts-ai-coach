@@ -8,8 +8,11 @@ import type {
   QuestionType,
   SpeakingFeedback,
   SpeakingTopic,
+  StudyGoal,
+  SubjectId,
   WritingTaskPrompt,
 } from '../types'
+import { subjects } from '../data/subjects'
 import { isBandReport } from './bandReport'
 import { isSpeakingFeedback } from './speakingFeedback'
 
@@ -45,6 +48,33 @@ export interface QuestionSetRow {
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null
+
+export interface StudyGoalRow {
+  user_id: string
+  exam_date: string
+  target_band: number | string
+  daily_minutes: number
+  weak_subjects: string[] | null
+  updated_at: string
+}
+
+const SUBJECT_IDS: readonly SubjectId[] = subjects.map((subject) => subject.id)
+
+const toWeakSubjects = (value: string[] | null): SubjectId[] =>
+  (value ?? []).filter((item): item is SubjectId =>
+    SUBJECT_IDS.some((subject) => subject === item),
+  )
+
+export function mapStudyGoalRow(row: StudyGoalRow): StudyGoal {
+  return {
+    userId: row.user_id,
+    examDate: row.exam_date,
+    targetBand: Number(row.target_band),
+    dailyMinutes: row.daily_minutes,
+    weakSubjects: toWeakSubjects(row.weak_subjects),
+    updatedAt: row.updated_at,
+  }
+}
 
 const questionTypes: readonly QuestionType[] = ['single', 'multiple', 'fill', 'tfng']
 

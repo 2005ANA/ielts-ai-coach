@@ -40,6 +40,7 @@ export const USER_ERROR_MESSAGES = {
   saveAttempt: '保存做题记录失败，请稍后重试',
   loadGoal: '加载备考目标失败，请稍后重试',
   saveGoal: '保存备考目标失败，请稍后重试',
+  recentAttempt: '加载最近练习记录失败，请稍后重试',
   adminLoad: '加载题库列表失败，请稍后重试',
   adminOverview: '加载用户与用量失败，请稍后重试',
   adminImport: '导入失败，请稍后重试',

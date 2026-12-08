@@ -145,6 +145,7 @@ export function PlannerPage() {
   const [version, setVersion] = useState(0)
   const [goal, setGoal] = useState<StudyGoal | null>(null)
   const [recentAttempt, setRecentAttempt] = useState<AttemptHistoryItem | null>(null)
+  const [attemptError, setAttemptError] = useState('')
 
   const [form, setForm] = useState<FormState>(emptyForm)
   const [errors, setErrors] = useState<FieldErrors>({})
@@ -157,7 +158,7 @@ export function PlannerPage() {
   const showLightPlanHint =
     formDaysUntil !== null && formDaysUntil >= 0 && formDaysUntil < LIGHT_PLAN_DAYS
   const showTightPlanHint =
-    formDaysUntil !== null && formDaysUntil >= 1 && formDaysUntil <= TIGHT_PLAN_DAYS
+    formDaysUntil !== null && formDaysUntil >= LIGHT_PLAN_DAYS && formDaysUntil <= TIGHT_PLAN_DAYS
   const showFarPlanHint = formDaysUntil !== null && formDaysUntil > FAR_PLAN_DAYS
   const formDailyMinutes = form.dailyMinutes.trim() ? Number(form.dailyMinutes) : null
   const showShortMinutesHint =
@@ -173,28 +174,35 @@ export function PlannerPage() {
     let active = true
     setLoading(true)
     setError('')
+    setAttemptError('')
 
     const load = async () => {
-      try {
-        const [loadedGoal, recentAttempts] = await Promise.all([
-          fetchStudyGoal(user.id),
-          fetchRecentAttempts(user.id, 1),
-        ])
-        if (!active) return
+      const [goalResult, attemptResult] = await Promise.allSettled([
+        fetchStudyGoal(user.id),
+        fetchRecentAttempts(user.id, 1),
+      ])
+      if (!active) return
 
-        setGoal(loadedGoal)
-        setRecentAttempt(recentAttempts[0] ?? null)
-        setForm(loadedGoal ? formFromGoal(loadedGoal) : emptyForm())
+      if (goalResult.status === 'fulfilled') {
+        setGoal(goalResult.value)
+        setForm(goalResult.value ? formFromGoal(goalResult.value) : emptyForm())
         setErrors({})
         setSaveError('')
         setSaved(false)
-      } catch (cause) {
-        console.error('加载备考目标失败：', cause)
-        if (!active) return
-        setError(toUserMessage(cause, 'loadGoal'))
-      } finally {
-        if (active) setLoading(false)
+      } else {
+        console.error('加载备考目标失败：', goalResult.reason)
+        setError(toUserMessage(goalResult.reason, 'loadGoal'))
       }
+
+      if (attemptResult.status === 'fulfilled') {
+        setRecentAttempt(attemptResult.value[0] ?? null)
+      } else {
+        console.error('加载最近练习失败：', attemptResult.reason)
+        setRecentAttempt(null)
+        setAttemptError(toUserMessage(attemptResult.reason, 'recentAttempt'))
+      }
+
+      setLoading(false)
     }
 
     void load()
@@ -206,6 +214,11 @@ export function PlannerPage() {
 
   const refresh = () => setVersion((value) => value + 1)
 
+  const updateForm = (patch: Partial<FormState>) => {
+    setForm((prev) => ({ ...prev, ...patch }))
+    setSaved(false)
+  }
+
   const toggleSubject = (subject: SubjectId) => {
     setForm((prev) => ({
       ...prev,
@@ -213,6 +226,7 @@ export function PlannerPage() {
         ? prev.weakSubjects.filter((item) => item !== subject)
         : [...prev.weakSubjects, subject],
     }))
+    setSaved(false)
   }
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
@@ -318,7 +332,6 @@ export function PlannerPage() {
                         上次保存于 {formatDate(goal.updatedAt)}
                       </p>
                     </div>
-                    <Badge tone="emerald">已保存</Badge>
                   </div>
 
                   <dl className="mt-4 grid gap-3 sm:grid-cols-2">
@@ -350,7 +363,7 @@ export function PlannerPage() {
                       <dd className="mt-1 flex flex-wrap gap-1.5">
                         {goal.weakSubjects.length ? (
                           goal.weakSubjects.map((subject) => {
-                            const meta = subjects.find((item) => item.id === subject)
+                            const meta = subjectMap[subject]
                             return (
                               <Badge key={subject} tone="amber">
                                 {meta?.name ?? subject}
@@ -401,9 +414,7 @@ export function PlannerPage() {
                       type="date"
                       min={todayISO}
                       value={form.examDate}
-                      onChange={(event) =>
-                        setForm((prev) => ({ ...prev, examDate: event.target.value }))
-                      }
+                      onChange={(event) => updateForm({ examDate: event.target.value })}
                       aria-invalid={Boolean(errors.examDate)}
                       aria-describedby={errors.examDate ? 'planner-exam-date-error' : undefined}
                       className={fieldClass(Boolean(errors.examDate))}
@@ -448,9 +459,7 @@ export function PlannerPage() {
                         max={MAX_BAND}
                         placeholder="例如 6.5"
                         value={form.targetBand}
-                        onChange={(event) =>
-                          setForm((prev) => ({ ...prev, targetBand: event.target.value }))
-                        }
+                        onChange={(event) => updateForm({ targetBand: event.target.value })}
                         aria-invalid={Boolean(errors.targetBand)}
                         aria-describedby={
                           errors.targetBand ? 'planner-target-band-error' : undefined
@@ -481,9 +490,7 @@ export function PlannerPage() {
                         max={MAX_DAILY_MINUTES}
                         placeholder="例如 90"
                         value={form.dailyMinutes}
-                        onChange={(event) =>
-                          setForm((prev) => ({ ...prev, dailyMinutes: event.target.value }))
-                        }
+                        onChange={(event) => updateForm({ dailyMinutes: event.target.value })}
                         aria-invalid={Boolean(errors.dailyMinutes)}
                         aria-describedby={
                           errors.dailyMinutes ? 'planner-daily-minutes-error' : undefined
@@ -557,7 +564,21 @@ export function PlannerPage() {
                 {recentAttempt && <Badge tone="brand">正确率参考</Badge>}
               </div>
 
-              {recentAttempt ? (
+              {attemptError ? (
+                <div className="mt-4 rounded-2xl border border-dashed border-rose-200 bg-rose-50/40 px-4 py-6 text-center">
+                  <p className="text-sm leading-relaxed text-ink-soft">{attemptError}</p>
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    className="mt-3"
+                    onClick={refresh}
+                    disabled={loading}
+                  >
+                    <RefreshCw size={14} />
+                    重试
+                  </Button>
+                </div>
+              ) : recentAttempt ? (
                 <Link
                   to={`/results/${recentAttempt.id}`}
                   className="mt-4 block rounded-2xl border border-line bg-slate-50/60 px-4 py-3 transition-colors hover:border-slate-300 hover:bg-slate-50"
