@@ -199,6 +199,10 @@ export interface PlanTask {
   setTitle: string | null
 }
 
+export type PlanWeekStatus = 'pending' | 'ready'
+
+export type PlanWeekPendingReason = 'weekend' | 'quota'
+
 export interface PlanWeek {
   weekNo: number
   weekStart: string
@@ -206,6 +210,8 @@ export interface PlanWeek {
   theme: string
   focus: string[]
   tasks: PlanTask[]
+  status: PlanWeekStatus
+  pendingReason: PlanWeekPendingReason | null
 }
 
 export interface PlanVersionSummary {

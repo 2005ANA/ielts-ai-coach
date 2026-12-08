@@ -27,8 +27,12 @@ import {
   AI_ERROR_MESSAGES,
   CONFIRM_BUTTON_LABEL,
   confirmPlan,
+  fillPlanWeek,
   generateBlueprint,
+  PLAN_PENDING_QUOTA_MESSAGE,
+  PLAN_PENDING_WEEKEND_MESSAGE,
   toUserMessage,
+  WEEK_GENERATE_BUTTON_LABEL,
 } from '../lib/api'
 import {
   formatBand,
@@ -201,6 +205,9 @@ export function PlannerPage() {
   const [confirming, setConfirming] = useState(false)
   const [confirmError, setConfirmError] = useState('')
   const confirmingRef = useRef(false)
+  const [filling, setFilling] = useState(false)
+  const [fillError, setFillError] = useState('')
+  const fillingRef = useRef(false)
 
   const todayISO = useMemo(() => toLocalISODate(new Date()), [])
   const formDaysUntil = form.examDate ? daysUntil(form.examDate) : null
@@ -214,6 +221,18 @@ export function PlannerPage() {
     formDailyMinutes !== null && formDailyMinutes > 0 && formDailyMinutes < MIN_RECOMMENDED_MINUTES
   const savedDaysUntil = goal ? daysUntil(goal.examDate) : null
   const goalLocked = currentPlan !== null
+
+  const weekStartLabel = useMemo(() => {
+    if (!currentPlan) return ''
+    const today = parseLocalDate(todayISO)
+    if (!today) return ''
+    const weekday = today.getDay()
+    const offset = weekday === 0 ? -6 : 1 - weekday
+    const thisMonday = new Date(today.getFullYear(), today.getMonth(), today.getDate() + offset)
+    return currentPlan.week.weekStart > toLocalISODate(thisMonday)
+      ? '，任务从下周一开始'
+      : '，任务从确认日开始'
+  }, [currentPlan, todayISO])
 
   const planDayGroups = useMemo(() => {
     if (!currentPlan) return []
@@ -425,6 +444,35 @@ export function PlannerPage() {
     }
   }
 
+  const handleFillWeek = async () => {
+    if (fillingRef.current || confirmingRef.current || generatingRef.current) return
+
+    fillingRef.current = true
+    setFilling(true)
+    setFillError('')
+
+    try {
+      const result = await fillPlanWeek()
+      if (result.ok) {
+        setCurrentPlan(result.plan)
+        if (result.remainingToday !== undefined) {
+          setRemainingToday(result.remainingToday)
+        }
+      } else {
+        setFillError(result.message)
+        if (result.remainingToday !== undefined) {
+          setRemainingToday(result.remainingToday)
+        }
+        if (result.expired) {
+          refresh()
+        }
+      }
+    } finally {
+      fillingRef.current = false
+      setFilling(false)
+    }
+  }
+
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
     if (saving || goalLocked) return
@@ -586,59 +634,111 @@ export function PlannerPage() {
                       <p className="mt-0.5 text-xs text-ink-muted">
                         {formatDateWithWeekday(currentPlan.week.weekStart)} –{' '}
                         {formatDateWithWeekday(currentPlan.week.weekEnd)} · {currentPlan.week.theme}
-                        ，任务从确认日开始
+                        {currentPlan.week.pendingReason === 'quota' ? '' : weekStartLabel}
                       </p>
                     </div>
                     <Badge tone="brand">蓝图 v{currentPlan.version.version}</Badge>
                   </div>
 
-                  <div className="mt-4 rounded-xl bg-brand-soft/40 px-3 py-2.5">
-                    <p className="text-xs font-medium text-ink-soft">本周重点</p>
-                    <ul className="mt-1.5 space-y-1">
-                      {currentPlan.week.focus.map((line, index) => (
-                        <li
-                          key={`${index}-${line}`}
-                          className="flex items-start gap-1.5 text-xs leading-relaxed text-ink-soft"
-                        >
-                          <span className="mt-1.5 h-1 w-1 shrink-0 rounded-full bg-brand" />
-                          <span className="min-w-0">{line}</span>
-                        </li>
-                      ))}
-                    </ul>
-                  </div>
-
-                  <div className="mt-4 space-y-3">
-                    {planDayGroups.map((group) => (
-                      <div key={group.date}>
-                        <p className="text-xs font-medium text-ink-muted">
-                          {formatDateWithWeekday(group.date)}
+                  {currentPlan.week.status === 'pending' ? (
+                    <div className="mt-4 space-y-3">
+                      {currentPlan.week.pendingReason === 'weekend' ? (
+                        <p className="rounded-xl bg-slate-50 px-3 py-3 text-sm leading-relaxed text-ink-soft">
+                          {PLAN_PENDING_WEEKEND_MESSAGE}
                         </p>
-                        <ul className="mt-1.5 space-y-1.5">
-                          {group.tasks.map((task) => (
-                            <li
-                              key={task.id}
-                              className="rounded-xl border border-line bg-slate-50/60 px-3 py-2.5"
+                      ) : (
+                        <>
+                          <p className="rounded-xl bg-slate-50 px-3 py-3 text-sm leading-relaxed text-ink-soft">
+                            {PLAN_PENDING_QUOTA_MESSAGE}
+                          </p>
+                          <p className="text-xs leading-relaxed text-ink-muted">
+                            今日额度在明天 00:00 重置，重置后可生成第 1 周，成功生成扣 1 次。
+                          </p>
+                          {remainingToday === 0 && (
+                            <p className="text-xs text-rose-600">{AI_ERROR_MESSAGES.limit_exceeded}</p>
+                          )}
+                          <div className="flex flex-wrap items-center gap-3">
+                            <Button
+                              type="button"
+                              onClick={handleFillWeek}
+                              disabled={filling || remainingToday === 0}
                             >
-                              <div className="flex flex-wrap items-center gap-2">
-                                <span className="min-w-0 flex-1 text-sm text-ink">{task.title}</span>
-                                <Badge tone="neutral">{TASK_TYPE_LABELS[task.type]}</Badge>
-                                <span className="text-xs tabular text-ink-muted">
-                                  {task.durationMinutes} 分钟
-                                </span>
-                              </div>
-                              {task.setTitle && (
-                                <p className="mt-1 text-xs text-ink-muted">题集：{task.setTitle}</p>
-                              )}
+                              <Sparkles size={16} className={cn(filling && 'animate-pulse')} />
+                              {filling ? '生成中…' : WEEK_GENERATE_BUTTON_LABEL}
+                            </Button>
+                            {filling && (
+                              <span className="text-xs text-ink-muted">
+                                正在生成第 1 周，大约需要十几秒…
+                              </span>
+                            )}
+                          </div>
+                          {fillError && (
+                            <div
+                              role="alert"
+                              className="flex items-start gap-2 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2.5 text-sm text-rose-700"
+                            >
+                              <AlertCircle size={16} className="mt-0.5 shrink-0" />
+                              <span>{fillError}</span>
+                            </div>
+                          )}
+                        </>
+                      )}
+                    </div>
+                  ) : (
+                    <>
+                      <div className="mt-4 rounded-xl bg-brand-soft/40 px-3 py-2.5">
+                        <p className="text-xs font-medium text-ink-soft">本周重点</p>
+                        <ul className="mt-1.5 space-y-1">
+                          {currentPlan.week.focus.map((line, index) => (
+                            <li
+                              key={`${index}-${line}`}
+                              className="flex items-start gap-1.5 text-xs leading-relaxed text-ink-soft"
+                            >
+                              <span className="mt-1.5 h-1 w-1 shrink-0 rounded-full bg-brand" />
+                              <span className="min-w-0">{line}</span>
                             </li>
                           ))}
                         </ul>
                       </div>
-                    ))}
-                  </div>
 
-                  <p className="mt-4 text-[11px] leading-relaxed text-ink-muted">
-                    任务为只读预览，练习功能将在后续开放。
-                  </p>
+                      <div className="mt-4 space-y-3">
+                        {planDayGroups.map((group) => (
+                          <div key={group.date}>
+                            <p className="text-xs font-medium text-ink-muted">
+                              {formatDateWithWeekday(group.date)}
+                            </p>
+                            <ul className="mt-1.5 space-y-1.5">
+                              {group.tasks.map((task) => (
+                                <li
+                                  key={task.id}
+                                  className="rounded-xl border border-line bg-slate-50/60 px-3 py-2.5"
+                                >
+                                  <div className="flex flex-wrap items-center gap-2">
+                                    <span className="min-w-0 flex-1 text-sm text-ink">
+                                      {task.title}
+                                    </span>
+                                    <Badge tone="neutral">{TASK_TYPE_LABELS[task.type]}</Badge>
+                                    <span className="text-xs tabular text-ink-muted">
+                                      {task.durationMinutes} 分钟
+                                    </span>
+                                  </div>
+                                  {task.setTitle && (
+                                    <p className="mt-1 text-xs text-ink-muted">
+                                      题集：{task.setTitle}
+                                    </p>
+                                  )}
+                                </li>
+                              ))}
+                            </ul>
+                          </div>
+                        ))}
+                      </div>
+
+                      <p className="mt-4 text-[11px] leading-relaxed text-ink-muted">
+                        任务为只读预览，练习功能将在后续开放。
+                      </p>
+                    </>
+                  )}
                 </Card>
               )}
 

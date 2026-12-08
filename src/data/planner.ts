@@ -1,4 +1,10 @@
-import type { CurrentPlan, PlanTask, StudyGoal } from '../types'
+import type {
+  CurrentPlan,
+  PlanTask,
+  PlanWeekPendingReason,
+  PlanWeekStatus,
+  StudyGoal,
+} from '../types'
 import { AI_DAILY_LIMIT, USER_ERROR_MESSAGES } from '../lib/api'
 import { mapStudyGoalRow, type StudyGoalRow } from '../lib/mappers'
 import { isPlanTaskType } from '../lib/planWeek'
@@ -101,6 +107,8 @@ interface PlanWeekRow {
   week_end: string
   theme: string
   focus: unknown
+  status: string
+  pending_reason: string | null
 }
 
 interface PlanTaskRow {
@@ -132,7 +140,7 @@ export async function fetchCurrentPlan(userId: string): Promise<CurrentPlan | nu
 
   const { data: weekRow, error: weekError } = await supabase
     .from('plan_weeks')
-    .select('id, user_id, week_no, week_start, week_end, theme, focus')
+    .select('id, user_id, week_no, week_start, week_end, theme, focus, status, pending_reason')
     .eq('version_id', versionRow.id)
     .eq('week_no', 1)
     .maybeSingle<PlanWeekRow>()
@@ -144,32 +152,41 @@ export async function fetchCurrentPlan(userId: string): Promise<CurrentPlan | nu
 
   if (!weekRow || weekRow.user_id !== userId) return null
 
-  const { data: taskRows, error: taskError } = await supabase
-    .from('plan_tasks')
-    .select('id, user_id, plan_date, title, type, duration_minutes, set_id, set_title')
-    .eq('week_id', weekRow.id)
-    .order('plan_date')
-    .order('sort_order')
-    .returns<PlanTaskRow[]>()
-
-  if (taskError) {
-    console.error('加载第 1 周任务失败：', taskError.message)
-    throw new Error(USER_ERROR_MESSAGES.loadPlan)
-  }
+  const status: PlanWeekStatus = weekRow.status === 'pending' ? 'pending' : 'ready'
+  const pendingReason: PlanWeekPendingReason | null =
+    weekRow.pending_reason === 'weekend' || weekRow.pending_reason === 'quota'
+      ? weekRow.pending_reason
+      : null
 
   const tasks: PlanTask[] = []
-  for (const row of taskRows ?? []) {
-    if (row.user_id !== userId) continue
-    if (!isPlanTaskType(row.type)) continue
-    tasks.push({
-      id: row.id,
-      date: row.plan_date,
-      title: row.title,
-      type: row.type,
-      durationMinutes: row.duration_minutes,
-      setId: row.set_id,
-      setTitle: row.set_title,
-    })
+
+  if (status === 'ready') {
+    const { data: taskRows, error: taskError } = await supabase
+      .from('plan_tasks')
+      .select('id, user_id, plan_date, title, type, duration_minutes, set_id, set_title')
+      .eq('week_id', weekRow.id)
+      .order('plan_date')
+      .order('sort_order')
+      .returns<PlanTaskRow[]>()
+
+    if (taskError) {
+      console.error('加载第 1 周任务失败：', taskError.message)
+      throw new Error(USER_ERROR_MESSAGES.loadPlan)
+    }
+
+    for (const row of taskRows ?? []) {
+      if (row.user_id !== userId) continue
+      if (!isPlanTaskType(row.type)) continue
+      tasks.push({
+        id: row.id,
+        date: row.plan_date,
+        title: row.title,
+        type: row.type,
+        durationMinutes: row.duration_minutes,
+        setId: row.set_id,
+        setTitle: row.set_title,
+      })
+    }
   }
 
   const focus = Array.isArray(weekRow.focus)
@@ -189,6 +206,8 @@ export async function fetchCurrentPlan(userId: string): Promise<CurrentPlan | nu
       theme: weekRow.theme,
       focus,
       tasks,
+      status,
+      pendingReason,
     },
   }
 }

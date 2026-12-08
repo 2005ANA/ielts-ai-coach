@@ -4,6 +4,8 @@ import type {
   PlanTaskType,
   PlanVersionSummary,
   PlanWeek,
+  PlanWeekPendingReason,
+  PlanWeekStatus,
 } from '../types'
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
@@ -44,15 +46,34 @@ const isPlanTask = (value: unknown): value is PlanTask => {
   return isNullableText(value.setId) && isNullableText(value.setTitle)
 }
 
-/** 与服务端返回结构一致：重点 3–5 条，任务非空且逐条合法。 */
+const isPlanWeekStatus = (value: unknown): value is PlanWeekStatus =>
+  value === 'pending' || value === 'ready'
+
+const isPendingReason = (value: unknown): value is PlanWeekPendingReason =>
+  value === 'weekend' || value === 'quota'
+
+/**
+ * 与服务端返回结构一致：
+ * - ready：重点 3–5 条，任务非空且逐条合法，无待生成原因；
+ * - pending：待生成，无任务，必须带待生成原因（周末确认或今日额度不足）。
+ */
 const isPlanWeek = (value: unknown): value is PlanWeek => {
   if (!isRecord(value)) return false
   if (typeof value.weekNo !== 'number' || !Number.isInteger(value.weekNo)) return false
   if (!isIsoDate(value.weekStart) || !isIsoDate(value.weekEnd)) return false
   if (!isText(value.theme)) return false
-  if (!Array.isArray(value.focus) || value.focus.length < 3 || value.focus.length > 5) {
-    return false
+  if (!Array.isArray(value.focus)) return false
+
+  const status: PlanWeekStatus = value.status === 'pending' ? 'pending' : 'ready'
+
+  if (status === 'pending') {
+    if (!isPendingReason(value.pendingReason)) return false
+    if (value.focus.length > 5 || !value.focus.every(isText)) return false
+    return Array.isArray(value.tasks) && value.tasks.length === 0
   }
+
+  if (value.pendingReason !== null) return false
+  if (value.focus.length < 3 || value.focus.length > 5) return false
   if (!value.focus.every(isText)) return false
   if (!Array.isArray(value.tasks) || value.tasks.length === 0) return false
   return value.tasks.every(isPlanTask)

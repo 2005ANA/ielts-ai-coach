@@ -322,7 +322,11 @@ export const PLAN_UNAUTHORIZED_MESSAGE = '请先登录后再生成备考蓝图'
 export const PLAN_WEEK_TIMEOUT_MS = 35_000
 export const PLAN_EXPIRED_MESSAGE = '计划已过期，请重新生成蓝图'
 export const CONFIRM_BUTTON_LABEL = '确认后将立即生成第 1 周，共消耗 2 次'
+export const PLAN_PENDING_QUOTA_MESSAGE = '待生成（今日 AI 次数不足）'
+export const PLAN_PENDING_WEEKEND_MESSAGE = '本周剩余时间以复习为主，正式计划下周一开始'
+export const WEEK_GENERATE_BUTTON_LABEL = '生成第 1 周'
 const CONFIRM_FAILURE_MESSAGE = '确认蓝图失败，请稍后重试'
+const WEEK_FILL_FAILURE_MESSAGE = '生成第 1 周失败，请稍后重试'
 
 export type GenerateBlueprintResult =
   | {
@@ -469,16 +473,15 @@ export type ConfirmPlanResult =
   | ConfirmPlanFailure
 
 /** 确认类请求优先透传服务端的具体原因（过期、周末分支、第 1 周失败）。 */
-const confirmFailureFromServerError = (serverError: ServerError): ConfirmPlanFailure => {
+const confirmFailureFromServerError = (
+  serverError: ServerError,
+  fallback: string = CONFIRM_FAILURE_MESSAGE,
+): ConfirmPlanFailure => {
   if (serverError.message) {
     console.warn(`确认蓝图返回 ${serverError.error}：${serverError.message}`)
   }
   if (serverError.error === 'upstream_error') {
-    return toFailure(
-      'upstream_error',
-      serverError.remainingToday,
-      serverError.message || CONFIRM_FAILURE_MESSAGE,
-    )
+    return toFailure('upstream_error', serverError.remainingToday, serverError.message || fallback)
   }
   if (serverError.error === 'invalid_input') {
     const expired = serverError.reason === 'plan_expired'
@@ -486,7 +489,7 @@ const confirmFailureFromServerError = (serverError: ServerError): ConfirmPlanFai
       ...toFailure(
         'invalid_input',
         serverError.remainingToday,
-        serverError.message || (expired ? PLAN_EXPIRED_MESSAGE : CONFIRM_FAILURE_MESSAGE),
+        serverError.message || (expired ? PLAN_EXPIRED_MESSAGE : fallback),
       ),
       expired,
     }
@@ -499,6 +502,7 @@ const confirmFailureFromServerError = (serverError: ServerError): ConfirmPlanFai
 
 const mapConfirmHttpError = async (
   error: FunctionsHttpError,
+  fallback: string,
 ): Promise<ConfirmPlanFailure> => {
   const response = error.context as Response | null
   let serverError: ServerError | null = null
@@ -516,7 +520,7 @@ const mapConfirmHttpError = async (
     if (response?.status === 504 && serverError.error === 'upstream_error') {
       return toFailure('upstream_error', serverError.remainingToday, PLAN_TIMEOUT_MESSAGE)
     }
-    return confirmFailureFromServerError(serverError)
+    return confirmFailureFromServerError(serverError, fallback)
   }
   if (response?.status === 401) {
     return toFailure('unauthorized', undefined, PLAN_UNAUTHORIZED_MESSAGE)
@@ -524,11 +528,14 @@ const mapConfirmHttpError = async (
   if (response?.status === 504) {
     return toFailure('upstream_error', undefined, PLAN_TIMEOUT_MESSAGE)
   }
-  return toFailure('upstream_error', undefined, CONFIRM_FAILURE_MESSAGE)
+  return toFailure('upstream_error', undefined, fallback)
 }
 
-const mapConfirmInvokeError = async (error: unknown): Promise<AiFailure> => {
-  if (error instanceof FunctionsHttpError) return mapConfirmHttpError(error)
+const mapConfirmInvokeError = async (
+  error: unknown,
+  fallback: string,
+): Promise<AiFailure> => {
+  if (error instanceof FunctionsHttpError) return mapConfirmHttpError(error, fallback)
   if (error instanceof FunctionsFetchError) {
     if (isAbortError(error.context) || isAbortError(error)) {
       return toFailure('network_error', undefined, PLAN_TIMEOUT_MESSAGE)
@@ -539,14 +546,17 @@ const mapConfirmInvokeError = async (error: unknown): Promise<AiFailure> => {
     return toFailure('network_error')
   }
   console.error('调用确认蓝图失败：', error)
-  return toFailure('upstream_error', undefined, CONFIRM_FAILURE_MESSAGE)
+  return toFailure('upstream_error', undefined, fallback)
 }
 
-const parseConfirmSuccess = (value: unknown): ConfirmPlanResult => {
+const parseConfirmSuccess = (
+  value: unknown,
+  fallback: string = CONFIRM_FAILURE_MESSAGE,
+): ConfirmPlanResult => {
   if (!isRecord(value) || value.ok !== true) {
     const serverError = parseServerError(value)
-    if (serverError) return confirmFailureFromServerError(serverError)
-    return toFailure('upstream_error', undefined, CONFIRM_FAILURE_MESSAGE)
+    if (serverError) return confirmFailureFromServerError(serverError, fallback)
+    return toFailure('upstream_error', undefined, fallback)
   }
 
   const plan = { version: value.version, week: value.week }
@@ -569,7 +579,7 @@ export const confirmPlan = async (params: ConfirmPlanParams): Promise<ConfirmPla
       timeout: PLAN_WEEK_TIMEOUT_MS,
     })
 
-    if (error) return await mapConfirmInvokeError(error)
+    if (error) return await mapConfirmInvokeError(error, CONFIRM_FAILURE_MESSAGE)
     return parseConfirmSuccess(data)
   } catch (cause) {
     console.error('调用确认蓝图失败：', cause)
@@ -577,5 +587,24 @@ export const confirmPlan = async (params: ConfirmPlanParams): Promise<ConfirmPla
       return toFailure('network_error', undefined, PLAN_TIMEOUT_MESSAGE)
     }
     return toFailure('network_error', undefined, CONFIRM_FAILURE_MESSAGE)
+  }
+}
+
+/** 补生成第 1 周：仅用于「待生成」状态，成功扣 1 次，失败不扣次。 */
+export const fillPlanWeek = async (): Promise<ConfirmPlanResult> => {
+  try {
+    const { data, error } = await supabase.functions.invoke<unknown>('ai-plan', {
+      body: { action: 'week' },
+      timeout: PLAN_WEEK_TIMEOUT_MS,
+    })
+
+    if (error) return await mapConfirmInvokeError(error, WEEK_FILL_FAILURE_MESSAGE)
+    return parseConfirmSuccess(data, WEEK_FILL_FAILURE_MESSAGE)
+  } catch (cause) {
+    console.error('调用生成第 1 周失败：', cause)
+    if (isAbortError(cause)) {
+      return toFailure('network_error', undefined, PLAN_TIMEOUT_MESSAGE)
+    }
+    return toFailure('network_error', undefined, WEEK_FILL_FAILURE_MESSAGE)
   }
 }
