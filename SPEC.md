@@ -348,8 +348,10 @@ type CorrectRequest =
 type CorrectResponse =
   | { ok: true; submissionId: string; report: BandReport | SpeakingFeedback; remainingToday: number }
   | { ok: false; error: 'unauthorized' | 'limit_exceeded' | 'budget_exceeded' | 'upstream_error' | 'invalid_input';
-      message: string; remainingToday?: number };
+      message: string; reason?: string; remainingToday?: number };
 ```
+
+`reason` 是服务端给出的结构化原因（如 `plan_expired`、`weekend_confirm`），供前端做控制流判断；`message` 只用于展示。前端若出现 `expired` 之类的标记，是由 `reason` 派生出的客户端字段，不属于响应体。
 
 **服务端执行顺序（不可调换）**
 
@@ -574,7 +576,7 @@ Prompt 模板集中放在 `supabase/functions/ai-correct/prompts.ts`，与代码
 <!-- #endregion -->
 <!-- #region 11. 统一约定 -->
 
-- **错误处理**：所有 API 返回 §5.1 的 `{ok, error, message}` 结构；前端在 `src/lib/api.ts` 中把错误码映射为中文提示，组件不得自行拼错误文案。
+- **错误处理**：所有 API 返回 §5.1 的 `{ok, error, message, reason?}` 结构。`error` 是错误码，`message` 只用于展示，`reason` 是可选的结构化原因（如 `plan_expired`、`weekend_confirm`）；前端控制流只读 `error` 与 `reason`，不得比对 `message` 文案。前端在 `src/lib/api.ts` 中把错误码映射为中文提示，组件不得自行拼错误文案。
 - **加载态**：所有数据库/API 调用必须有 loading 与失败态，禁止空白页。
 - **时间**：数据库存 UTC；前端展示按 `Asia/Shanghai` 格式化（复用阶段一 `src/lib/format.ts`）。限次判断在服务端按 UTC+8 自然日计算。
 - **类型**：严格 TS，禁止 `any`；确需宽松时用 `unknown` + 类型守卫。
