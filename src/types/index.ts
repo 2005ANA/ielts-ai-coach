@@ -154,6 +154,15 @@ export interface UserProfile {
   joinedAt: string
 }
 
+export interface StudyGoal {
+  userId: string
+  examDate: string
+  targetBand: number
+  dailyMinutes: number
+  weakSubjects: SubjectId[]
+  updatedAt: string
+}
+
 export interface ImportRow {
   id: string
   subject: SubjectId

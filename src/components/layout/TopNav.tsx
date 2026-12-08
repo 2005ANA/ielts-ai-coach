@@ -7,6 +7,7 @@ import { Button } from '../ui/Button'
 
 const links = [
   { to: '/', label: '首页', end: true },
+  { to: '/planner', label: '备考军师' },
   { to: '/bank/listening', label: '听力' },
   { to: '/bank/reading', label: '阅读' },
   { to: '/bank/writing', label: '写作' },

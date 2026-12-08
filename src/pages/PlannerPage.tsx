@@ -1,0 +1,565 @@
+import { useEffect, useMemo, useState, type FormEvent } from 'react'
+import { Link } from 'react-router-dom'
+import {
+  AlertCircle,
+  ArrowRight,
+  CalendarDays,
+  Clock3,
+  Compass,
+  RefreshCw,
+  Target,
+} from 'lucide-react'
+import type { StudyGoal, SubjectId } from '../types'
+import { useAuth } from '../context/AuthContext'
+import { fetchRecentAttempts, type AttemptHistoryItem } from '../data/attempts'
+import { fetchStudyGoal, saveStudyGoal } from '../data/planner'
+import { subjects } from '../data/subjects'
+import { toUserMessage } from '../lib/api'
+import { formatBand, formatDate, formatPercent, relativeDay } from '../lib/format'
+import { cn } from '../lib/cn'
+import { PageHeader } from '../components/layout/PageHeader'
+import { Badge } from '../components/ui/Badge'
+import { Button } from '../components/ui/Button'
+import { Card } from '../components/ui/Card'
+import { EmptyState } from '../components/ui/EmptyState'
+
+const MIN_BAND = 4
+const MAX_BAND = 9
+const MIN_DAILY_MINUTES = 15
+const MAX_DAILY_MINUTES = 600
+const LIGHT_PLAN_DAYS = 7
+const DATE_PATTERN = /^(\d{4})-(\d{2})-(\d{2})$/
+
+interface FormState {
+  examDate: string
+  targetBand: string
+  dailyMinutes: string
+  weakSubjects: SubjectId[]
+}
+
+type FieldErrors = Partial<Record<'examDate' | 'targetBand' | 'dailyMinutes', string>>
+
+const emptyForm = (): FormState => ({
+  examDate: '',
+  targetBand: '',
+  dailyMinutes: '',
+  weakSubjects: [],
+})
+
+const formFromGoal = (goal: StudyGoal): FormState => ({
+  examDate: goal.examDate,
+  targetBand: goal.targetBand.toFixed(1),
+  dailyMinutes: String(goal.dailyMinutes),
+  weakSubjects: [...goal.weakSubjects],
+})
+
+const toLocalISODate = (date: Date) => {
+  const month = String(date.getMonth() + 1).padStart(2, '0')
+  const day = String(date.getDate()).padStart(2, '0')
+  return `${date.getFullYear()}-${month}-${day}`
+}
+
+const parseLocalDate = (iso: string): Date | null => {
+  const match = DATE_PATTERN.exec(iso)
+  if (!match) return null
+  const year = Number(match[1])
+  const month = Number(match[2])
+  const day = Number(match[3])
+  const date = new Date(year, month - 1, day)
+  if (date.getFullYear() !== year || date.getMonth() !== month - 1 || date.getDate() !== day) {
+    return null
+  }
+  return date
+}
+
+const daysUntil = (iso: string): number | null => {
+  const target = parseLocalDate(iso)
+  if (!target) return null
+  const now = new Date()
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate())
+  return Math.round((target.getTime() - today.getTime()) / 86_400_000)
+}
+
+const examDateLabel = (iso: string): string => {
+  const date = parseLocalDate(iso)
+  if (!date) return iso
+  return new Intl.DateTimeFormat('zh-CN', {
+    year: 'numeric',
+    month: 'long',
+    day: 'numeric',
+  }).format(date)
+}
+
+const validate = (form: FormState): FieldErrors => {
+  const errors: FieldErrors = {}
+
+  if (!form.examDate) {
+    errors.examDate = '请选择考试日期'
+  } else {
+    const days = daysUntil(form.examDate)
+    if (days === null) {
+      errors.examDate = '请选择有效的考试日期'
+    } else if (days < 0) {
+      errors.examDate = '考试日期不能早于今天'
+    }
+  }
+
+  const band = Number(form.targetBand)
+  if (!form.targetBand.trim() || !Number.isFinite(band)) {
+    errors.targetBand = '请填写目标分数'
+  } else if (band < MIN_BAND || band > MAX_BAND) {
+    errors.targetBand = '目标分数需在 4.0–9.0 之间，且保留一位小数'
+  } else if (Math.abs(band * 10 - Math.round(band * 10)) > 1e-9) {
+    errors.targetBand = '目标分数需保留一位小数，例如 6.5'
+  }
+
+  const dailyMinutes = Number(form.dailyMinutes)
+  if (!form.dailyMinutes.trim() || !Number.isFinite(dailyMinutes)) {
+    errors.dailyMinutes = '请填写每日可用学习时长'
+  } else if (
+    !Number.isInteger(dailyMinutes) ||
+    dailyMinutes < MIN_DAILY_MINUTES ||
+    dailyMinutes > MAX_DAILY_MINUTES
+  ) {
+    errors.dailyMinutes = '每日时长需在 15–600 分钟之间'
+  }
+
+  return errors
+}
+
+const fieldClass = (invalid: boolean) =>
+  cn(
+    'h-11 w-full rounded-xl border bg-slate-50/70 px-3 text-base text-ink placeholder:text-ink-muted focus:bg-white focus:outline-none',
+    invalid ? 'border-rose-300 focus:border-rose-400' : 'border-line focus:border-brand',
+  )
+
+export function PlannerPage() {
+  const { user } = useAuth()
+
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState('')
+  const [version, setVersion] = useState(0)
+  const [goal, setGoal] = useState<StudyGoal | null>(null)
+  const [recentAttempt, setRecentAttempt] = useState<AttemptHistoryItem | null>(null)
+
+  const [form, setForm] = useState<FormState>(emptyForm)
+  const [errors, setErrors] = useState<FieldErrors>({})
+  const [saveError, setSaveError] = useState('')
+  const [saving, setSaving] = useState(false)
+  const [saved, setSaved] = useState(false)
+
+  const todayISO = useMemo(() => toLocalISODate(new Date()), [])
+  const formDaysUntil = form.examDate ? daysUntil(form.examDate) : null
+  const showLightPlanHint =
+    formDaysUntil !== null && formDaysUntil >= 0 && formDaysUntil < LIGHT_PLAN_DAYS
+  const savedDaysUntil = goal ? daysUntil(goal.examDate) : null
+  const showSavedLightPlanHint =
+    savedDaysUntil !== null && savedDaysUntil >= 0 && savedDaysUntil < LIGHT_PLAN_DAYS
+
+  useEffect(() => {
+    if (!user) {
+      setLoading(false)
+      return
+    }
+
+    let active = true
+    setLoading(true)
+    setError('')
+
+    const load = async () => {
+      try {
+        const [loadedGoal, recentAttempts] = await Promise.all([
+          fetchStudyGoal(user.id),
+          fetchRecentAttempts(user.id, 1),
+        ])
+        if (!active) return
+
+        setGoal(loadedGoal)
+        setRecentAttempt(recentAttempts[0] ?? null)
+        setForm(loadedGoal ? formFromGoal(loadedGoal) : emptyForm())
+        setErrors({})
+        setSaveError('')
+        setSaved(false)
+      } catch (cause) {
+        console.error('加载备考目标失败：', cause)
+        if (!active) return
+        setError(toUserMessage(cause, 'loadGoal'))
+      } finally {
+        if (active) setLoading(false)
+      }
+    }
+
+    void load()
+
+    return () => {
+      active = false
+    }
+  }, [user, version])
+
+  const refresh = () => setVersion((value) => value + 1)
+
+  const toggleSubject = (subject: SubjectId) => {
+    setForm((prev) => ({
+      ...prev,
+      weakSubjects: prev.weakSubjects.includes(subject)
+        ? prev.weakSubjects.filter((item) => item !== subject)
+        : [...prev.weakSubjects, subject],
+    }))
+  }
+
+  const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault()
+    if (saving) return
+
+    const nextErrors = validate(form)
+    setErrors(nextErrors)
+    setSaveError('')
+    setSaved(false)
+    if (Object.keys(nextErrors).length > 0) return
+
+    const userId = user?.id
+    if (!userId) {
+      setSaveError('登录状态已失效，请重新登录后再保存')
+      return
+    }
+
+    setSaving(true)
+    try {
+      const savedGoal = await saveStudyGoal({
+        userId,
+        examDate: form.examDate,
+        targetBand: Number(form.targetBand),
+        dailyMinutes: Number(form.dailyMinutes),
+        weakSubjects: form.weakSubjects,
+        updatedAt: new Date().toISOString(),
+      })
+      setGoal(savedGoal)
+      setForm(formFromGoal(savedGoal))
+      setSaved(true)
+    } catch (cause) {
+      setSaveError(toUserMessage(cause, 'saveGoal'))
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  return (
+    <div>
+      <PageHeader
+        eyebrow="Study Planner"
+        title="备考军师"
+        description="先设定考试日期、目标分数与每天能投入的时间，后面的备考蓝图会据此安排。目标只保存在你的账号下。"
+        actions={
+          <Button variant="secondary" size="sm" onClick={refresh} disabled={loading}>
+            <RefreshCw size={15} className={cn(loading && 'animate-spin')} />
+            重新加载
+          </Button>
+        }
+      />
+
+      {error && (
+        <div className="mb-5 flex flex-wrap items-center gap-3 rounded-xl border border-rose-100 bg-rose-50/60 px-4 py-2.5 text-sm text-ink-soft">
+          <AlertCircle size={16} className="shrink-0 text-rose-500" />
+          <span className="min-w-0 flex-1">{error}</span>
+          <Button variant="secondary" size="sm" onClick={refresh}>
+            重试
+          </Button>
+        </div>
+      )}
+
+      {loading ? (
+        <Card className="flex min-h-40 flex-col items-center justify-center gap-3 p-8 text-center">
+          <span className="h-8 w-8 animate-spin rounded-full border-2 border-slate-200 border-t-brand" />
+          <p className="text-sm text-ink-muted">正在读取备考目标…</p>
+        </Card>
+      ) : error ? null : (
+        <>
+          {!goal && (
+            <EmptyState
+              className="mb-5 bg-brand-soft/30"
+              icon={<Compass size={22} />}
+              title="先定一个目标"
+              description="填写考试日期、目标分数和每天可投入的时长，保存后随时回来调整。下一步会据此生成备考蓝图。"
+            />
+          )}
+
+          <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1.65fr)_minmax(0,1fr)]">
+            <div className="space-y-5">
+              {goal && (
+                <Card className="p-5">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <h2 className="flex items-center gap-2 text-base font-semibold text-ink">
+                        <Target size={16} className="text-ink-muted" />
+                        当前目标
+                      </h2>
+                      <p className="mt-0.5 text-xs text-ink-muted">
+                        上次保存于 {formatDate(goal.updatedAt)}
+                      </p>
+                    </div>
+                    <Badge tone="emerald">已保存</Badge>
+                  </div>
+
+                  <dl className="mt-4 grid gap-3 sm:grid-cols-2">
+                    <div className="rounded-xl bg-slate-50 px-3 py-2.5">
+                      <dt className="text-[11px] text-ink-muted">考试日期</dt>
+                      <dd className="mt-0.5 text-sm font-medium text-ink">
+                        {examDateLabel(goal.examDate)}
+                        {savedDaysUntil !== null && savedDaysUntil >= 0 && (
+                          <span className="ml-1.5 text-xs font-normal text-ink-muted">
+                            还有 {savedDaysUntil} 天
+                          </span>
+                        )}
+                      </dd>
+                    </div>
+                    <div className="rounded-xl bg-slate-50 px-3 py-2.5">
+                      <dt className="text-[11px] text-ink-muted">目标分数</dt>
+                      <dd className="mt-0.5 text-sm font-medium tabular text-ink">
+                        Band {formatBand(goal.targetBand)}
+                      </dd>
+                    </div>
+                    <div className="rounded-xl bg-slate-50 px-3 py-2.5">
+                      <dt className="text-[11px] text-ink-muted">每日可用时长</dt>
+                      <dd className="mt-0.5 text-sm font-medium tabular text-ink">
+                        {goal.dailyMinutes} 分钟
+                      </dd>
+                    </div>
+                    <div className="rounded-xl bg-slate-50 px-3 py-2.5">
+                      <dt className="text-[11px] text-ink-muted">薄弱项</dt>
+                      <dd className="mt-1 flex flex-wrap gap-1.5">
+                        {goal.weakSubjects.length ? (
+                          goal.weakSubjects.map((subject) => {
+                            const meta = subjects.find((item) => item.id === subject)
+                            return (
+                              <Badge key={subject} tone="amber">
+                                {meta?.name ?? subject}
+                              </Badge>
+                            )
+                          })
+                        ) : (
+                          <span className="text-xs text-ink-muted">暂未选择</span>
+                        )}
+                      </dd>
+                    </div>
+                  </dl>
+
+                  {showSavedLightPlanHint && (
+                    <p className="mt-3 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs leading-relaxed text-amber-800">
+                      距离考试不足 7 天，建议只安排复习、错题和模考为主的轻量任务。
+                    </p>
+                  )}
+                </Card>
+              )}
+
+              <Card className="p-5 md:p-6">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h2 className="text-base font-semibold text-ink">
+                      {goal ? '编辑备考目标' : '设定备考目标'}
+                    </h2>
+                    <p className="mt-0.5 text-xs text-ink-muted">
+                      保存后仍可随时修改；目标仅当前账号可见。
+                    </p>
+                  </div>
+                  {saved && <Badge tone="emerald">目标已保存</Badge>}
+                </div>
+
+                {saveError && (
+                  <div
+                    role="alert"
+                    className="mt-4 flex items-start gap-2 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2.5 text-sm text-rose-700"
+                  >
+                    <AlertCircle size={16} className="mt-0.5 shrink-0" />
+                    <span>{saveError}</span>
+                  </div>
+                )}
+
+                <form className="mt-5 space-y-4" noValidate onSubmit={handleSubmit}>
+                  <label className="block" htmlFor="planner-exam-date">
+                    <span className="mb-1.5 flex items-center gap-1.5 text-sm font-medium text-ink">
+                      <CalendarDays size={15} className="text-ink-muted" />
+                      考试日期
+                    </span>
+                    <input
+                      id="planner-exam-date"
+                      type="date"
+                      min={todayISO}
+                      value={form.examDate}
+                      onChange={(event) =>
+                        setForm((prev) => ({ ...prev, examDate: event.target.value }))
+                      }
+                      aria-invalid={Boolean(errors.examDate)}
+                      aria-describedby={errors.examDate ? 'planner-exam-date-error' : undefined}
+                      className={fieldClass(Boolean(errors.examDate))}
+                    />
+                    {errors.examDate && (
+                      <span
+                        id="planner-exam-date-error"
+                        className="mt-1.5 block text-xs text-rose-600"
+                      >
+                        {errors.examDate}
+                      </span>
+                    )}
+                    {showLightPlanHint && (
+                      <span className="mt-1.5 block rounded-lg bg-amber-50 px-2.5 py-1.5 text-xs leading-relaxed text-amber-800">
+                        距离考试不足 7 天，建议只安排复习、错题和模考为主的轻量任务。
+                      </span>
+                    )}
+                  </label>
+
+                  <div className="grid gap-4 sm:grid-cols-2">
+                    <label className="block" htmlFor="planner-target-band">
+                      <span className="mb-1.5 flex items-center gap-1.5 text-sm font-medium text-ink">
+                        <Target size={15} className="text-ink-muted" />
+                        目标分数
+                      </span>
+                      <input
+                        id="planner-target-band"
+                        type="number"
+                        inputMode="decimal"
+                        step="0.1"
+                        min={MIN_BAND}
+                        max={MAX_BAND}
+                        placeholder="例如 6.5"
+                        value={form.targetBand}
+                        onChange={(event) =>
+                          setForm((prev) => ({ ...prev, targetBand: event.target.value }))
+                        }
+                        aria-invalid={Boolean(errors.targetBand)}
+                        aria-describedby={
+                          errors.targetBand ? 'planner-target-band-error' : undefined
+                        }
+                        className={cn(fieldClass(Boolean(errors.targetBand)), 'tabular')}
+                      />
+                      {errors.targetBand && (
+                        <span
+                          id="planner-target-band-error"
+                          className="mt-1.5 block text-xs text-rose-600"
+                        >
+                          {errors.targetBand}
+                        </span>
+                      )}
+                    </label>
+
+                    <label className="block" htmlFor="planner-daily-minutes">
+                      <span className="mb-1.5 flex items-center gap-1.5 text-sm font-medium text-ink">
+                        <Clock3 size={15} className="text-ink-muted" />
+                        每日可用时长（分钟）
+                      </span>
+                      <input
+                        id="planner-daily-minutes"
+                        type="number"
+                        inputMode="numeric"
+                        step="1"
+                        min={MIN_DAILY_MINUTES}
+                        max={MAX_DAILY_MINUTES}
+                        placeholder="例如 90"
+                        value={form.dailyMinutes}
+                        onChange={(event) =>
+                          setForm((prev) => ({ ...prev, dailyMinutes: event.target.value }))
+                        }
+                        aria-invalid={Boolean(errors.dailyMinutes)}
+                        aria-describedby={
+                          errors.dailyMinutes ? 'planner-daily-minutes-error' : undefined
+                        }
+                        className={cn(fieldClass(Boolean(errors.dailyMinutes)), 'tabular')}
+                      />
+                      {errors.dailyMinutes && (
+                        <span
+                          id="planner-daily-minutes-error"
+                          className="mt-1.5 block text-xs text-rose-600"
+                        >
+                          {errors.dailyMinutes}
+                        </span>
+                      )}
+                    </label>
+                  </div>
+
+                  <fieldset>
+                    <legend className="mb-1.5 text-sm font-medium text-ink">薄弱项</legend>
+                    <p className="mb-2 text-xs text-ink-muted">可多选，也可以先不选。</p>
+                    <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+                      {subjects.map((subject) => {
+                        const checked = form.weakSubjects.includes(subject.id)
+                        return (
+                          <label
+                            key={subject.id}
+                            className={cn(
+                              'flex cursor-pointer items-center gap-2 rounded-xl border px-3 py-2.5 text-sm transition-colors',
+                              checked
+                                ? 'border-brand bg-brand-soft text-brand'
+                                : 'border-line bg-slate-50/70 text-ink-soft hover:border-slate-300',
+                            )}
+                          >
+                            <input
+                              type="checkbox"
+                              checked={checked}
+                              onChange={() => toggleSubject(subject.id)}
+                              className="h-4 w-4 accent-brand"
+                            />
+                            {subject.name}
+                          </label>
+                        )
+                      })}
+                    </div>
+                  </fieldset>
+
+                  <div className="flex flex-wrap items-center gap-3 pt-1">
+                    <Button type="submit" disabled={saving}>
+                      {saving ? '保存中…' : goal ? '保存修改' : '保存目标'}
+                      {!saving && <ArrowRight size={16} />}
+                    </Button>
+                    <span className="text-xs text-ink-muted">
+                      保存后可刷新页面，目标会自动回填。
+                    </span>
+                  </div>
+                </form>
+              </Card>
+            </div>
+
+            <Card className="p-5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h2 className="text-base font-semibold text-ink">最近一次练习</h2>
+                  <p className="mt-0.5 text-xs text-ink-muted">作为设定目标分数时的参考</p>
+                </div>
+                {recentAttempt && <Badge tone="brand">正确率参考</Badge>}
+              </div>
+
+              {recentAttempt ? (
+                <Link
+                  to={`/results/${recentAttempt.id}`}
+                  className="mt-4 block rounded-2xl border border-line bg-slate-50/60 px-4 py-3 transition-colors hover:border-slate-300 hover:bg-slate-50"
+                >
+                  <p className="truncate text-sm font-medium text-ink">{recentAttempt.title}</p>
+                  <p className="mt-1 text-xs text-ink-muted">
+                    {recentAttempt.subject === 'listening' ? '听力' : '阅读'} ·{' '}
+                    {relativeDay(recentAttempt.finishedAt)}
+                  </p>
+                  <div className="mt-3 flex items-end justify-between gap-3">
+                    <span className="text-2xl font-semibold tabular text-ink">
+                      {formatPercent(recentAttempt.accuracy)}
+                    </span>
+                    <span className="text-xs text-ink-muted">正确率</span>
+                  </div>
+                  <p className="mt-1 text-xs text-ink-muted">
+                    {recentAttempt.score}/{recentAttempt.total} 题 · Band{' '}
+                    {formatBand(recentAttempt.band)}
+                  </p>
+                </Link>
+              ) : (
+                <p className="mt-4 rounded-2xl border border-dashed border-line px-4 py-6 text-center text-sm leading-relaxed text-ink-muted">
+                  还没有听力 / 阅读练习记录。完成一套题后，这里会显示最近一次正确率作为参考。
+                </p>
+              )}
+
+              <p className="mt-4 text-[11px] leading-relaxed text-ink-muted">
+                考试日期、目标分数与每日时长只保存在你的账号下，其他账号无法查看或修改。
+              </p>
+            </Card>
+          </div>
+        </>
+      )}
+    </div>
+  )
+}

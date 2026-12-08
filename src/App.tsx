@@ -11,6 +11,7 @@ import { ResultPage } from './pages/ResultPage'
 import { WritingPage } from './pages/WritingPage'
 import { SpeakingPage } from './pages/SpeakingPage'
 import { ProfilePage } from './pages/ProfilePage'
+import { PlannerPage } from './pages/PlannerPage'
 import { AdminPage } from './pages/AdminPage'
 import { NotFoundPage } from './pages/NotFoundPage'
 
@@ -28,6 +29,7 @@ export default function App() {
           <Route path="writing" element={<WritingPage />} />
           <Route path="speaking" element={<SpeakingPage />} />
           <Route path="profile" element={<ProfilePage />} />
+          <Route path="planner" element={<PlannerPage />} />
         </Route>
         <Route element={<RequireAdmin />}>
           <Route path="admin" element={<AdminPage />} />
