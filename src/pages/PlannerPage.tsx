@@ -10,14 +10,24 @@ import {
   Sparkles,
   Target,
 } from 'lucide-react'
-import type { PlanBlueprint, StudyGoal, SubjectId } from '../types'
+import type {
+  CurrentPlan,
+  PlanBlueprint,
+  PlanTask,
+  PlanTaskType,
+  StudyGoal,
+  SubjectId,
+} from '../types'
 import { useAuth } from '../context/AuthContext'
 import { fetchRecentAttempts, type AttemptHistoryItem } from '../data/attempts'
-import { fetchAiQuota, fetchStudyGoal, saveStudyGoal } from '../data/planner'
+import { fetchAiQuota, fetchCurrentPlan, fetchStudyGoal, saveStudyGoal } from '../data/planner'
 import { subjectMap, subjects } from '../data/subjects'
 import {
   AI_DAILY_LIMIT,
   AI_ERROR_MESSAGES,
+  CONFIRM_BUTTON_LABEL,
+  PLAN_EXPIRED_MESSAGE,
+  confirmPlan,
   generateBlueprint,
   toUserMessage,
 } from '../lib/api'
@@ -100,6 +110,23 @@ const examDateLabel = (iso: string): string => {
   }).format(date)
 }
 
+const WEEKDAY_LABELS = ['周日', '周一', '周二', '周三', '周四', '周五', '周六']
+
+const planDayLabel = (iso: string): string => {
+  const date = parseLocalDate(iso)
+  if (!date) return iso
+  return `${date.getMonth() + 1}月${date.getDate()}日 ${WEEKDAY_LABELS[date.getDay()]}`
+}
+
+const TASK_TYPE_LABELS: Record<PlanTaskType, string> = {
+  dictation: '单词听写',
+  listening: '听力',
+  reading: '阅读',
+  writing: '写作',
+  speaking: '口语',
+  review: '复习',
+}
+
 const validate = (form: FormState): FieldErrors => {
   const errors: FieldErrors = {}
 
@@ -164,10 +191,19 @@ export function PlannerPage() {
   const [remainingToday, setRemainingToday] = useState<number | null>(null)
   const [quotaError, setQuotaError] = useState('')
   const [quotaVersion, setQuotaVersion] = useState(0)
-  const [preview, setPreview] = useState<PlanBlueprint | null>(null)
+  const [preview, setPreview] = useState<{
+    blueprint: PlanBlueprint
+    examDate: string
+    startMonday: string
+  } | null>(null)
   const [generating, setGenerating] = useState(false)
   const [generateError, setGenerateError] = useState('')
   const generatingRef = useRef(false)
+
+  const [currentPlan, setCurrentPlan] = useState<CurrentPlan | null>(null)
+  const [confirming, setConfirming] = useState(false)
+  const [confirmError, setConfirmError] = useState('')
+  const confirmingRef = useRef(false)
 
   const todayISO = useMemo(() => toLocalISODate(new Date()), [])
   const formDaysUntil = form.examDate ? daysUntil(form.examDate) : null
@@ -180,6 +216,22 @@ export function PlannerPage() {
   const showShortMinutesHint =
     formDailyMinutes !== null && formDailyMinutes > 0 && formDailyMinutes < MIN_RECOMMENDED_MINUTES
   const savedDaysUntil = goal ? daysUntil(goal.examDate) : null
+  const goalLocked = currentPlan !== null
+
+  const planDayGroups = useMemo(() => {
+    if (!currentPlan) return []
+    const sorted = [...currentPlan.week.tasks].sort((a, b) => a.date.localeCompare(b.date))
+    const groups: { date: string; tasks: PlanTask[] }[] = []
+    for (const task of sorted) {
+      const last = groups[groups.length - 1]
+      if (last && last.date === task.date) {
+        last.tasks.push(task)
+      } else {
+        groups.push({ date: task.date, tasks: [task] })
+      }
+    }
+    return groups
+  }, [currentPlan])
 
   useEffect(() => {
     if (!user) {
@@ -193,11 +245,15 @@ export function PlannerPage() {
 
     const load = async () => {
       try {
-        const loadedGoal = await fetchStudyGoal(user.id)
+        const [loadedGoal, loadedPlan] = await Promise.all([
+          fetchStudyGoal(user.id),
+          fetchCurrentPlan(user.id),
+        ])
         if (!active) return
 
         setGoal(loadedGoal)
         setForm(loadedGoal ? formFromGoal(loadedGoal) : emptyForm())
+        setCurrentPlan(loadedPlan)
         setErrors({})
         setSaveError('')
         setSaved(false)
@@ -277,7 +333,7 @@ export function PlannerPage() {
   const stageRanges = useMemo(() => {
     if (!preview) return []
     let nextStart = 1
-    return preview.stages.map((stage) => {
+    return preview.blueprint.stages.map((stage) => {
       const start = nextStart
       const end = start + stage.weeks - 1
       nextStart = end + 1
@@ -290,11 +346,13 @@ export function PlannerPage() {
   const retryAttempts = () => setAttemptVersion((value) => value + 1)
 
   const updateForm = (patch: Partial<FormState>) => {
+    if (goalLocked) return
     setForm((prev) => ({ ...prev, ...patch }))
     setSaved(false)
   }
 
   const toggleSubject = (subject: SubjectId) => {
+    if (goalLocked) return
     setForm((prev) => ({
       ...prev,
       weakSubjects: prev.weakSubjects.includes(subject)
@@ -305,16 +363,21 @@ export function PlannerPage() {
   }
 
   const handleGenerate = async () => {
-    if (!goal || generatingRef.current) return
+    if (!goal || generatingRef.current || confirmingRef.current) return
 
     generatingRef.current = true
     setGenerating(true)
     setGenerateError('')
+    setConfirmError('')
 
     try {
       const result = await generateBlueprint()
       if (result.ok) {
-        setPreview(result.blueprint)
+        setPreview({
+          blueprint: result.blueprint,
+          examDate: result.examDate,
+          startMonday: result.startMonday,
+        })
         if (result.remainingToday !== undefined) {
           setRemainingToday(result.remainingToday)
         }
@@ -330,9 +393,44 @@ export function PlannerPage() {
     }
   }
 
+  const handleConfirm = async () => {
+    if (!preview || confirmingRef.current) return
+
+    confirmingRef.current = true
+    setConfirming(true)
+    setConfirmError('')
+
+    try {
+      const result = await confirmPlan({
+        examDate: preview.examDate,
+        startMonday: preview.startMonday,
+        blueprint: preview.blueprint,
+      })
+      if (result.ok) {
+        setCurrentPlan(result.plan)
+        setPreview(null)
+        setGenerateError('')
+        if (result.remainingToday !== undefined) {
+          setRemainingToday(result.remainingToday)
+        }
+      } else {
+        setConfirmError(result.message)
+        if (result.message === PLAN_EXPIRED_MESSAGE) {
+          setPreview(null)
+        }
+        if (result.remainingToday !== undefined) {
+          setRemainingToday(result.remainingToday)
+        }
+      }
+    } finally {
+      confirmingRef.current = false
+      setConfirming(false)
+    }
+  }
+
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
-    if (saving) return
+    if (saving || goalLocked) return
 
     const nextErrors = validate(form)
     setErrors(nextErrors)
@@ -480,6 +578,72 @@ export function PlannerPage() {
                 </Card>
               )}
 
+              {currentPlan && (
+                <Card className="p-5">
+                  <div className="flex flex-wrap items-start justify-between gap-2">
+                    <div>
+                      <h2 className="flex items-center gap-2 text-base font-semibold text-ink">
+                        <CalendarDays size={16} className="text-ink-muted" />
+                        第 1 周
+                      </h2>
+                      <p className="mt-0.5 text-xs text-ink-muted">
+                        {planDayLabel(currentPlan.week.weekStart)} –{' '}
+                        {planDayLabel(currentPlan.week.weekEnd)} · {currentPlan.week.theme}
+                      </p>
+                    </div>
+                    <Badge tone="brand">蓝图 v{currentPlan.version.version}</Badge>
+                  </div>
+
+                  <div className="mt-4 rounded-xl bg-brand-soft/40 px-3 py-2.5">
+                    <p className="text-xs font-medium text-ink-soft">本周重点</p>
+                    <ul className="mt-1.5 space-y-1">
+                      {currentPlan.week.focus.map((line, index) => (
+                        <li
+                          key={`${index}-${line}`}
+                          className="flex items-start gap-1.5 text-xs leading-relaxed text-ink-soft"
+                        >
+                          <span className="mt-1.5 h-1 w-1 shrink-0 rounded-full bg-brand" />
+                          <span className="min-w-0">{line}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+
+                  <div className="mt-4 space-y-3">
+                    {planDayGroups.map((group) => (
+                      <div key={group.date}>
+                        <p className="text-xs font-medium text-ink-muted">
+                          {planDayLabel(group.date)}
+                        </p>
+                        <ul className="mt-1.5 space-y-1.5">
+                          {group.tasks.map((task) => (
+                            <li
+                              key={task.id}
+                              className="rounded-xl border border-line bg-slate-50/60 px-3 py-2.5"
+                            >
+                              <div className="flex flex-wrap items-center gap-2">
+                                <span className="min-w-0 flex-1 text-sm text-ink">{task.title}</span>
+                                <Badge tone="neutral">{TASK_TYPE_LABELS[task.type]}</Badge>
+                                <span className="text-xs tabular text-ink-muted">
+                                  {task.durationMinutes} 分钟
+                                </span>
+                              </div>
+                              {task.setTitle && (
+                                <p className="mt-1 text-xs text-ink-muted">题集：{task.setTitle}</p>
+                              )}
+                            </li>
+                          ))}
+                        </ul>
+                      </div>
+                    ))}
+                  </div>
+
+                  <p className="mt-4 text-[11px] leading-relaxed text-ink-muted">
+                    任务为只读预览，练习功能将在后续开放。
+                  </p>
+                </Card>
+              )}
+
               {goal && (
                 <Card className="p-5">
                   <div className="flex flex-wrap items-start justify-between gap-2">
@@ -499,10 +663,10 @@ export function PlannerPage() {
                     <Button
                       type="button"
                       onClick={handleGenerate}
-                      disabled={generating || remainingToday === 0}
+                      disabled={generating || confirming || remainingToday === 0}
                     >
                       <Sparkles size={16} className={cn(generating && 'animate-pulse')} />
-                      {generating ? '生成中…' : preview ? '重新生成蓝图' : '生成备考蓝图'}
+                      {generating ? '生成中…' : preview || currentPlan ? '重新生成蓝图' : '生成备考蓝图'}
                     </Button>
                     <span className="text-xs text-ink-muted">
                       今日 AI 剩余 {remainingToday ?? '—'}/{AI_DAILY_LIMIT} 次（计划与批改共用）
@@ -543,8 +707,8 @@ export function PlannerPage() {
                   ) : preview ? (
                     <div className="mt-4 space-y-4">
                       <p className="rounded-xl bg-slate-50 px-3 py-2 text-xs leading-relaxed text-ink-muted">
-                        预览不会保存，刷新后消失；重新生成会再消耗 1 次额度。共 {preview.totalWeeks}{' '}
-                        周。
+                        预览不会保存，刷新后消失；重新生成会再消耗 1 次额度。共{' '}
+                        {preview.blueprint.totalWeeks} 周。
                       </p>
 
                       <div className="grid gap-2 sm:grid-cols-2">
@@ -570,7 +734,7 @@ export function PlannerPage() {
                       <div>
                         <p className="text-xs font-medium text-ink-soft">每周主题</p>
                         <ol className="mt-2 space-y-1.5">
-                          {preview.weeks.map((week) => (
+                          {preview.blueprint.weeks.map((week) => (
                             <li
                               key={week.week}
                               className="flex items-start gap-2 rounded-lg bg-slate-50 px-3 py-2 text-xs text-ink-soft"
@@ -583,10 +747,41 @@ export function PlannerPage() {
                           ))}
                         </ol>
                       </div>
+
+                      <div className="rounded-xl border border-brand/30 bg-brand-soft/30 px-3 py-3">
+                        <p className="text-xs leading-relaxed text-ink-soft">
+                          确认后蓝图会保存为当前计划，并立即生成第 1 周任务；目标随后转为只读。
+                        </p>
+                        <div className="mt-2.5 flex flex-wrap items-center gap-3">
+                          <Button
+                            type="button"
+                            onClick={handleConfirm}
+                            disabled={confirming || generating || remainingToday === 0}
+                          >
+                            {CONFIRM_BUTTON_LABEL}
+                          </Button>
+                          {confirming && (
+                            <span className="text-xs text-ink-muted">
+                              正在生成第 1 周，大约需要十几秒…
+                            </span>
+                          )}
+                        </div>
+                        {confirmError && (
+                          <div
+                            role="alert"
+                            className="mt-2.5 flex items-start gap-2 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700"
+                          >
+                            <AlertCircle size={14} className="mt-0.5 shrink-0" />
+                            <span>{confirmError}</span>
+                          </div>
+                        )}
+                      </div>
                     </div>
                   ) : (
                     <p className="mt-4 rounded-2xl border border-dashed border-line px-4 py-6 text-center text-sm leading-relaxed text-ink-muted">
-                      还没有蓝图预览。点击上方按钮生成，预览只存在于当前页面，不会保存。
+                      {currentPlan
+                        ? '已确认蓝图并生成第 1 周。重新生成会得到新的预览，确认后成为新版本，旧版保留 24 小时撤销窗口。'
+                        : '还没有蓝图预览。点击上方按钮生成，预览只存在于当前页面，不会保存。'}
                     </p>
                   )}
                 </Card>
@@ -595,14 +790,17 @@ export function PlannerPage() {
               <Card className="p-5 md:p-6">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div>
-                    <h2 className="text-base font-semibold text-ink">
-                      {goal ? '编辑备考目标' : '设定备考目标'}
+                    <h2 className="flex items-center gap-2 text-base font-semibold text-ink">
+                      {goal ? '备考目标' : '设定备考目标'}
+                      {goalLocked && <Badge tone="brand">蓝图已确认</Badge>}
                     </h2>
                     <p className="mt-0.5 text-xs text-ink-muted">
-                      保存后仍可随时修改；目标仅当前账号可见。
+                      {goalLocked
+                        ? '蓝图已确认，目标不可修改；如需调整请重新生成蓝图。'
+                        : '保存后仍可随时修改；目标仅当前账号可见。'}
                     </p>
                   </div>
-                  {saved && <Badge tone="emerald">目标已保存</Badge>}
+                  {saved && !goalLocked && <Badge tone="emerald">目标已保存</Badge>}
                 </div>
 
                 {saveError && (
@@ -627,9 +825,10 @@ export function PlannerPage() {
                       min={todayISO}
                       value={form.examDate}
                       onChange={(event) => updateForm({ examDate: event.target.value })}
+                      disabled={goalLocked}
                       aria-invalid={Boolean(errors.examDate)}
                       aria-describedby={errors.examDate ? 'planner-exam-date-error' : undefined}
-                      className={fieldClass(Boolean(errors.examDate))}
+                      className={cn(fieldClass(Boolean(errors.examDate)), goalLocked && 'cursor-not-allowed opacity-70')}
                     />
                     {errors.examDate && (
                       <span
@@ -672,11 +871,16 @@ export function PlannerPage() {
                         placeholder="例如 6.5"
                         value={form.targetBand}
                         onChange={(event) => updateForm({ targetBand: event.target.value })}
+                        disabled={goalLocked}
                         aria-invalid={Boolean(errors.targetBand)}
                         aria-describedby={
                           errors.targetBand ? 'planner-target-band-error' : undefined
                         }
-                        className={cn(fieldClass(Boolean(errors.targetBand)), 'tabular')}
+                        className={cn(
+                          fieldClass(Boolean(errors.targetBand)),
+                          'tabular',
+                          goalLocked && 'cursor-not-allowed opacity-70',
+                        )}
                       />
                       {errors.targetBand && (
                         <span
@@ -703,11 +907,16 @@ export function PlannerPage() {
                         placeholder="例如 90"
                         value={form.dailyMinutes}
                         onChange={(event) => updateForm({ dailyMinutes: event.target.value })}
+                        disabled={goalLocked}
                         aria-invalid={Boolean(errors.dailyMinutes)}
                         aria-describedby={
                           errors.dailyMinutes ? 'planner-daily-minutes-error' : undefined
                         }
-                        className={cn(fieldClass(Boolean(errors.dailyMinutes)), 'tabular')}
+                        className={cn(
+                          fieldClass(Boolean(errors.dailyMinutes)),
+                          'tabular',
+                          goalLocked && 'cursor-not-allowed opacity-70',
+                        )}
                       />
                       {errors.dailyMinutes && (
                         <span
@@ -735,7 +944,8 @@ export function PlannerPage() {
                           <label
                             key={subject.id}
                             className={cn(
-                              'flex cursor-pointer items-center gap-2 rounded-xl border px-3 py-2.5 text-sm transition-colors',
+                              'flex items-center gap-2 rounded-xl border px-3 py-2.5 text-sm transition-colors',
+                              goalLocked ? 'cursor-not-allowed opacity-70' : 'cursor-pointer',
                               checked
                                 ? 'border-brand bg-brand-soft text-brand'
                                 : 'border-line bg-slate-50/70 text-ink-soft hover:border-slate-300',
@@ -745,6 +955,7 @@ export function PlannerPage() {
                               type="checkbox"
                               checked={checked}
                               onChange={() => toggleSubject(subject.id)}
+                              disabled={goalLocked}
                               className="h-4 w-4 accent-brand"
                             />
                             {subject.name}
@@ -755,12 +966,14 @@ export function PlannerPage() {
                   </fieldset>
 
                   <div className="flex flex-wrap items-center gap-3 pt-1">
-                    <Button type="submit" disabled={saving}>
-                      {saving ? '保存中…' : goal ? '保存修改' : '保存目标'}
-                      {!saving && <ArrowRight size={16} />}
+                    <Button type="submit" disabled={saving || goalLocked}>
+                      {saving ? '保存中…' : goalLocked ? '目标已锁定' : goal ? '保存修改' : '保存目标'}
+                      {!saving && !goalLocked && <ArrowRight size={16} />}
                     </Button>
                     <span className="text-xs text-ink-muted">
-                      保存后可刷新页面，目标会自动回填。
+                      {goalLocked
+                        ? '蓝图已确认，目标不可修改。'
+                        : '保存后可刷新页面，目标会自动回填。'}
                     </span>
                   </div>
                 </form>

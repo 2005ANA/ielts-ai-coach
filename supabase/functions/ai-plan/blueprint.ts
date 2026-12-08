@@ -39,6 +39,9 @@ const mondayOfWeek = (epochDay: number): number => epochDay - ((weekdayOf(epochD
 export const utc8TodayEpochDay = (now: Date = new Date()): number =>
   Math.floor((now.getTime() + UTC8_OFFSET_MS) / MS_PER_DAY)
 
+/** 0 = 周日，1–6 = 周一至周六；确认蓝图的日期分支用这个判断。 */
+export const utc8Weekday = (now: Date = new Date()): number => weekdayOf(utc8TodayEpochDay(now))
+
 export interface PlanSkeleton {
   startMonday: string
   totalWeeks: number

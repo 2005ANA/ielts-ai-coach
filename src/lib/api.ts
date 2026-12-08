@@ -3,9 +3,10 @@ import {
   FunctionsHttpError,
   FunctionsRelayError,
 } from '@supabase/supabase-js'
-import type { BandReport, PlanBlueprint, SpeakingFeedback } from '../types'
+import type { BandReport, CurrentPlan, PlanBlueprint, SpeakingFeedback } from '../types'
 import { isBandReport } from './bandReport'
 import { isPlanBlueprint } from './planBlueprint'
+import { isCurrentPlan } from './planWeek'
 import { isSpeakingFeedback } from './speakingFeedback'
 import { supabase } from './supabase'
 
@@ -46,6 +47,7 @@ export const USER_ERROR_MESSAGES = {
   saveAttempt: '保存做题记录失败，请稍后重试',
   loadGoal: '加载备考目标失败，请稍后重试',
   saveGoal: '保存备考目标失败，请稍后重试',
+  loadPlan: '加载备考计划失败，请稍后重试',
   recentAttempt: '加载练习记录失败，请稍后重试',
   loadQuota: '加载今日 AI 额度失败，请稍后重试',
   adminLoad: '加载题库列表失败，请稍后重试',
@@ -313,10 +315,19 @@ export const PLAN_TIMEOUT_MESSAGE = '生成超时，可重试'
 export const PLAN_FAILURE_MESSAGE = '生成失败，请稍后重试'
 export const PLAN_UNAUTHORIZED_MESSAGE = '请先登录后再生成备考蓝图'
 
+/** 第 1 周生成服务端 30 秒中断，客户端 35 秒兜底。 */
+export const PLAN_WEEK_TIMEOUT_MS = 35_000
+export const PLAN_EXPIRED_MESSAGE = '计划已过期，请重新生成蓝图'
+export const CONFIRM_BUTTON_LABEL = '确认后将立即生成第 1 周，共消耗 2 次'
+const CONFIRM_FAILURE_MESSAGE = '确认蓝图失败，请稍后重试'
+
 export type GenerateBlueprintResult =
   | {
       ok: true
       blueprint: PlanBlueprint
+      /** 预览按生成当天的日期算周数，确认时要带回服务端比对。 */
+      examDate: string
+      startMonday: string
       /** 服务端成功时必返回；缺失时保留页面已有的剩余次数，不回落到 0。 */
       remainingToday?: number
     }
@@ -388,6 +399,9 @@ const mapPlanInvokeError = async (error: unknown): Promise<AiFailure> => {
   return toFailure('upstream_error', undefined, PLAN_FAILURE_MESSAGE)
 }
 
+const isIsoDate = (value: unknown): value is string =>
+  typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value)
+
 const parseBlueprintSuccess = (value: unknown): GenerateBlueprintResult => {
   if (!isRecord(value) || value.ok !== true) {
     const serverError = parseServerError(value)
@@ -399,9 +413,15 @@ const parseBlueprintSuccess = (value: unknown): GenerateBlueprintResult => {
     return toFailure('upstream_error', undefined, '服务返回了无法识别的备考蓝图，请稍后重试')
   }
 
+  if (!isIsoDate(value.examDate) || !isIsoDate(value.startMonday)) {
+    return toFailure('upstream_error', undefined, '服务返回的蓝图缺少日期骨架，请重新生成')
+  }
+
   return {
     ok: true,
     blueprint: value.blueprint,
+    examDate: value.examDate,
+    startMonday: value.startMonday,
     remainingToday: isFiniteNumber(value.remainingToday) ? value.remainingToday : undefined,
   }
 }
@@ -422,5 +442,126 @@ export const generateBlueprint = async (): Promise<GenerateBlueprintResult> => {
       return toFailure('network_error', undefined, PLAN_TIMEOUT_MESSAGE)
     }
     return toFailure('network_error', undefined, PLAN_FAILURE_MESSAGE)
+  }
+}
+
+export interface ConfirmPlanParams {
+  examDate: string
+  startMonday: string
+  blueprint: PlanBlueprint
+}
+
+export type ConfirmPlanResult =
+  | {
+      ok: true
+      plan: CurrentPlan
+      /** 确认成功后服务端必返回；缺失时保留页面已有的剩余次数。 */
+      remainingToday?: number
+    }
+  | AiFailure
+
+/** 确认类请求优先透传服务端的具体原因（过期、周末分支、第 1 周失败）。 */
+const confirmFailureFromServerError = (serverError: ServerError): AiFailure => {
+  if (serverError.message) {
+    console.warn(`确认蓝图返回 ${serverError.error}：${serverError.message}`)
+  }
+  if (serverError.error === 'upstream_error') {
+    return toFailure(
+      'upstream_error',
+      serverError.remainingToday,
+      serverError.message || CONFIRM_FAILURE_MESSAGE,
+    )
+  }
+  if (serverError.error === 'invalid_input') {
+    return toFailure(
+      'invalid_input',
+      serverError.remainingToday,
+      serverError.message || CONFIRM_FAILURE_MESSAGE,
+    )
+  }
+  if (serverError.error === 'unauthorized') {
+    return toFailure('unauthorized', serverError.remainingToday, PLAN_UNAUTHORIZED_MESSAGE)
+  }
+  return toFailure(serverError.error, serverError.remainingToday)
+}
+
+const mapConfirmHttpError = async (error: FunctionsHttpError): Promise<AiFailure> => {
+  const response = error.context as Response | null
+  let serverError: ServerError | null = null
+
+  if (response) {
+    try {
+      const payload: unknown = await response.clone().json()
+      serverError = parseServerError(payload)
+    } catch {
+      serverError = null
+    }
+  }
+
+  if (serverError) {
+    if (response?.status === 504 && serverError.error === 'upstream_error') {
+      return toFailure('upstream_error', serverError.remainingToday, PLAN_TIMEOUT_MESSAGE)
+    }
+    return confirmFailureFromServerError(serverError)
+  }
+  if (response?.status === 401) {
+    return toFailure('unauthorized', undefined, PLAN_UNAUTHORIZED_MESSAGE)
+  }
+  if (response?.status === 504) {
+    return toFailure('upstream_error', undefined, PLAN_TIMEOUT_MESSAGE)
+  }
+  return toFailure('upstream_error', undefined, CONFIRM_FAILURE_MESSAGE)
+}
+
+const mapConfirmInvokeError = async (error: unknown): Promise<AiFailure> => {
+  if (error instanceof FunctionsHttpError) return mapConfirmHttpError(error)
+  if (error instanceof FunctionsFetchError) {
+    if (isAbortError(error.context) || isAbortError(error)) {
+      return toFailure('network_error', undefined, PLAN_TIMEOUT_MESSAGE)
+    }
+    return toFailure('network_error')
+  }
+  if (error instanceof FunctionsRelayError) {
+    return toFailure('network_error')
+  }
+  console.error('调用确认蓝图失败：', error)
+  return toFailure('upstream_error', undefined, CONFIRM_FAILURE_MESSAGE)
+}
+
+const parseConfirmSuccess = (value: unknown): ConfirmPlanResult => {
+  if (!isRecord(value) || value.ok !== true) {
+    const serverError = parseServerError(value)
+    if (serverError) return confirmFailureFromServerError(serverError)
+    return toFailure('upstream_error', undefined, CONFIRM_FAILURE_MESSAGE)
+  }
+
+  const plan = { version: value.version, week: value.week }
+  if (!isCurrentPlan(plan)) {
+    return toFailure('upstream_error', undefined, '服务返回了无法识别的备考计划，请稍后重试')
+  }
+
+  return {
+    ok: true,
+    plan,
+    remainingToday: isFiniteNumber(value.remainingToday) ? value.remainingToday : undefined,
+  }
+}
+
+/** 确认蓝图并生成第 1 周：成功后合计扣 2 次（蓝图 1 次 + 第 1 周 1 次）。 */
+export const confirmPlan = async (params: ConfirmPlanParams): Promise<ConfirmPlanResult> => {
+  try {
+    const { data, error } = await supabase.functions.invoke<unknown>('ai-plan', {
+      body: { action: 'confirm', ...params },
+      timeout: PLAN_WEEK_TIMEOUT_MS,
+    })
+
+    if (error) return await mapConfirmInvokeError(error)
+    return parseConfirmSuccess(data)
+  } catch (cause) {
+    console.error('调用确认蓝图失败：', cause)
+    if (isAbortError(cause)) {
+      return toFailure('network_error', undefined, PLAN_TIMEOUT_MESSAGE)
+    }
+    return toFailure('network_error', undefined, CONFIRM_FAILURE_MESSAGE)
   }
 }

@@ -1,6 +1,7 @@
-import type { StudyGoal } from '../types'
+import type { CurrentPlan, PlanTask, StudyGoal } from '../types'
 import { AI_DAILY_LIMIT } from '../lib/api'
 import { mapStudyGoalRow, type StudyGoalRow } from '../lib/mappers'
+import { isPlanTaskType } from '../lib/planWeek'
 import { supabase } from '../lib/supabase'
 
 const GOAL_COLUMNS = 'user_id, exam_date, target_band, daily_minutes, weak_subjects, updated_at'
@@ -83,4 +84,113 @@ export async function fetchAiQuota(userId: string): Promise<AiQuotaSnapshot> {
 
   const used = count ?? 0
   return { remainingToday: Math.max(0, AI_DAILY_LIMIT - used) }
+}
+
+interface PlanVersionRow {
+  id: string
+  user_id: string
+  version: number
+  undo_deadline: string | null
+}
+
+interface PlanWeekRow {
+  id: string
+  user_id: string
+  week_no: number
+  week_start: string
+  week_end: string
+  theme: string
+  focus: unknown
+}
+
+interface PlanTaskRow {
+  id: string
+  user_id: string
+  plan_date: string
+  title: string
+  type: string
+  duration_minutes: number
+  set_id: string | null
+  set_title: string | null
+}
+
+const PLAN_LOAD_ERROR = '加载备考计划失败，请稍后重试'
+
+/** 读取本人当前蓝图版本与第 1 周；RLS 已限制本人可见，这里再校验一次 user_id。 */
+export async function fetchCurrentPlan(userId: string): Promise<CurrentPlan | null> {
+  const { data: versionRow, error: versionError } = await supabase
+    .from('plan_versions')
+    .select('id, user_id, version, undo_deadline')
+    .eq('user_id', userId)
+    .eq('is_current', true)
+    .maybeSingle<PlanVersionRow>()
+
+  if (versionError) {
+    console.error('加载蓝图版本失败：', versionError.message)
+    throw new Error(PLAN_LOAD_ERROR)
+  }
+
+  if (!versionRow || versionRow.user_id !== userId) return null
+
+  const { data: weekRow, error: weekError } = await supabase
+    .from('plan_weeks')
+    .select('id, user_id, week_no, week_start, week_end, theme, focus')
+    .eq('version_id', versionRow.id)
+    .eq('week_no', 1)
+    .maybeSingle<PlanWeekRow>()
+
+  if (weekError) {
+    console.error('加载第 1 周失败：', weekError.message)
+    throw new Error(PLAN_LOAD_ERROR)
+  }
+
+  if (!weekRow || weekRow.user_id !== userId) return null
+
+  const { data: taskRows, error: taskError } = await supabase
+    .from('plan_tasks')
+    .select('id, user_id, plan_date, title, type, duration_minutes, set_id, set_title')
+    .eq('week_id', weekRow.id)
+    .order('plan_date')
+    .order('sort_order')
+    .returns<PlanTaskRow[]>()
+
+  if (taskError) {
+    console.error('加载第 1 周任务失败：', taskError.message)
+    throw new Error(PLAN_LOAD_ERROR)
+  }
+
+  const tasks: PlanTask[] = []
+  for (const row of taskRows ?? []) {
+    if (row.user_id !== userId) continue
+    if (!isPlanTaskType(row.type)) continue
+    tasks.push({
+      id: row.id,
+      date: row.plan_date,
+      title: row.title,
+      type: row.type,
+      durationMinutes: row.duration_minutes,
+      setId: row.set_id,
+      setTitle: row.set_title,
+    })
+  }
+
+  const focus = Array.isArray(weekRow.focus)
+    ? weekRow.focus.filter((line): line is string => typeof line === 'string')
+    : []
+
+  return {
+    version: {
+      id: versionRow.id,
+      version: versionRow.version,
+      undoDeadline: versionRow.undo_deadline,
+    },
+    week: {
+      weekNo: 1,
+      weekStart: weekRow.week_start,
+      weekEnd: weekRow.week_end,
+      theme: weekRow.theme,
+      focus,
+      tasks,
+    },
+  }
 }

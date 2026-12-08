@@ -181,6 +181,44 @@ export interface PlanBlueprint {
   totalWeeks: number
 }
 
+export type PlanTaskType =
+  | 'dictation'
+  | 'listening'
+  | 'reading'
+  | 'writing'
+  | 'speaking'
+  | 'review'
+
+export interface PlanTask {
+  id: string
+  date: string
+  title: string
+  type: PlanTaskType
+  durationMinutes: number
+  setId: string | null
+  setTitle: string | null
+}
+
+export interface PlanWeek {
+  weekNo: number
+  weekStart: string
+  weekEnd: string
+  theme: string
+  focus: string[]
+  tasks: PlanTask[]
+}
+
+export interface PlanVersionSummary {
+  id: string
+  version: number
+  undoDeadline: string | null
+}
+
+export interface CurrentPlan {
+  version: PlanVersionSummary
+  week: PlanWeek
+}
+
 export interface ImportRow {
   id: string
   subject: SubjectId
