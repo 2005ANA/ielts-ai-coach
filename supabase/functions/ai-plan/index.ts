@@ -43,7 +43,6 @@ const WEEK_TIMEOUT_MS = 30_000
 const CATALOG_LIMIT_PER_SUBJECT = 40
 
 const PLAN_EXPIRED_MESSAGE = '计划已过期，请重新生成蓝图'
-const WEEKEND_PENDING_MESSAGE = '本周剩余时间以复习为主，正式计划下周一开始'
 const WEEK_FAILURE_MESSAGE = '生成第 1 周失败，请稍后重试'
 const WEEK_MISSING_MESSAGE = '第 1 周内容不完整，请重新生成蓝图'
 const CONFIRM_SAVE_FAILURE_MESSAGE = '保存备考计划失败，请稍后重试'

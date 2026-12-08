@@ -323,6 +323,8 @@ export const PLAN_WEEK_TIMEOUT_MS = 35_000
 export const PLAN_EXPIRED_MESSAGE = '计划已过期，请重新生成蓝图'
 export const CONFIRM_BUTTON_LABEL = '确认后将立即生成第 1 周，共消耗 2 次'
 export const PLAN_PENDING_QUOTA_MESSAGE = '待生成（今日 AI 次数不足）'
+export const PLAN_PENDING_QUOTA_HINT =
+  '今日 AI 次数不足，明天 00:00 重置后可生成第 1 周，成功生成扣 1 次'
 export const PLAN_PENDING_WEEKEND_MESSAGE = '本周剩余时间以复习为主，正式计划下周一开始'
 export const WEEK_GENERATE_BUTTON_LABEL = '生成第 1 周'
 const CONFIRM_FAILURE_MESSAGE = '确认蓝图失败，请稍后重试'

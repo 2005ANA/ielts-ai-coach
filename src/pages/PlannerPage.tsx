@@ -29,6 +29,7 @@ import {
   confirmPlan,
   fillPlanWeek,
   generateBlueprint,
+  PLAN_PENDING_QUOTA_HINT,
   PLAN_PENDING_QUOTA_MESSAGE,
   PLAN_PENDING_WEEKEND_MESSAGE,
   toUserMessage,
@@ -652,7 +653,7 @@ export function PlannerPage() {
                             {PLAN_PENDING_QUOTA_MESSAGE}
                           </p>
                           <p className="text-xs leading-relaxed text-ink-muted">
-                            今日额度在明天 00:00 重置，重置后可生成第 1 周，成功生成扣 1 次。
+                            {PLAN_PENDING_QUOTA_HINT}
                           </p>
                           {remainingToday === 0 && (
                             <p className="text-xs text-rose-600">{AI_ERROR_MESSAGES.limit_exceeded}</p>
@@ -661,7 +662,7 @@ export function PlannerPage() {
                             <Button
                               type="button"
                               onClick={handleFillWeek}
-                              disabled={filling || remainingToday === 0}
+                              disabled={filling || (remainingToday !== null && remainingToday <= 1)}
                             >
                               <Sparkles size={16} className={cn(filling && 'animate-pulse')} />
                               {filling ? '生成中…' : WEEK_GENERATE_BUTTON_LABEL}

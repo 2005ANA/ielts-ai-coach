@@ -264,8 +264,10 @@ grant execute on function public.save_plan_week(
 --   );
 --   alter table public.plan_weeks drop constraint if exists plan_weeks_pending_reason_valid;
 --   alter table public.plan_weeks drop constraint if exists plan_weeks_status_valid;
+--   -- 先清掉 pending 周：没有 status 列后它们会变成「ready 且零任务」，
+--   -- 前端按 ready 校验会判定计划非法并加载失败。
+--   delete from public.plan_weeks where status = 'pending';
 --   alter table public.plan_weeks drop column if exists pending_reason;
 --   alter table public.plan_weeks drop column if exists status;
---   -- pending 周若已生成过任务，删除任务与周行由调用方按需处理；
 --   -- planning 类型的 ai_usage 行清理见 0004 回滚说明。
 -- ============================================================
