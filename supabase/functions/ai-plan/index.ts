@@ -318,7 +318,13 @@ Deno.serve(async (req: Request) => {
 
   // ===== confirm：确认蓝图并生成第 1 周 =====
   if (!skeleton || examEpoch === null) {
-    return errorResponse('invalid_input', PLAN_EXPIRED_MESSAGE, 400, remainingToday)
+    return errorResponse(
+      'invalid_input',
+      PLAN_EXPIRED_MESSAGE,
+      400,
+      remainingToday,
+      'plan_expired',
+    )
   }
 
   const { examDate: previewExamDate, startMonday: previewStartMonday, blueprint: rawBlueprint } =
@@ -339,7 +345,13 @@ Deno.serve(async (req: Request) => {
 
   // 预览按生成当天的日期算周数；确认时目标或周骨架变了就作废，避免用旧骨架落库
   if (previewExamDate !== goal.exam_date || previewStartMonday !== skeleton.startMonday) {
-    return errorResponse('invalid_input', PLAN_EXPIRED_MESSAGE, 400, remainingToday)
+    return errorResponse(
+      'invalid_input',
+      PLAN_EXPIRED_MESSAGE,
+      400,
+      remainingToday,
+      'plan_expired',
+    )
   }
 
   const blueprint = parseBlueprint(rawBlueprint, skeleton.totalWeeks)
@@ -350,19 +362,37 @@ Deno.serve(async (req: Request) => {
   // 周五至周日确认的分支留给票 04，本票只处理周一至周四
   const weekday = utc8Weekday()
   if (weekday === 0 || weekday === 5 || weekday === 6) {
-    return errorResponse('invalid_input', WEEKEND_CONFIRM_MESSAGE, 400, remainingToday)
+    return errorResponse(
+      'invalid_input',
+      WEEKEND_CONFIRM_MESSAGE,
+      400,
+      remainingToday,
+      'weekend_confirm',
+    )
   }
 
   const startMondayEpoch = toEpochDay(skeleton.startMonday)
   if (startMondayEpoch === null) {
-    return errorResponse('invalid_input', PLAN_EXPIRED_MESSAGE, 400, remainingToday)
+    return errorResponse(
+      'invalid_input',
+      PLAN_EXPIRED_MESSAGE,
+      400,
+      remainingToday,
+      'plan_expired',
+    )
   }
 
   const todayEpoch = utc8TodayEpochDay()
   const firstAllowedEpoch = Math.max(startMondayEpoch, todayEpoch)
   const weekEndEpoch = Math.min(startMondayEpoch + 6, examEpoch - 1)
   if (weekEndEpoch < firstAllowedEpoch) {
-    return errorResponse('invalid_input', PLAN_EXPIRED_MESSAGE, 400, remainingToday)
+    return errorResponse(
+      'invalid_input',
+      PLAN_EXPIRED_MESSAGE,
+      400,
+      remainingToday,
+      'plan_expired',
+    )
   }
 
   const weekStartISO = fromEpochDay(startMondayEpoch)

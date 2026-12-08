@@ -103,6 +103,8 @@ type ServerErrorCode = Exclude<AiErrorCode, 'network_error'>
 interface ServerError {
   error: ServerErrorCode
   message: string
+  /** 服务端结构化原因（如 plan_expired / weekend_confirm），用于控制流判断。 */
+  reason?: string
   remainingToday?: number
 }
 
@@ -196,6 +198,7 @@ const parseServerError = (value: unknown): ServerError | null => {
   return {
     error: value.error,
     message: typeof value.message === 'string' ? value.message : '',
+    reason: typeof value.reason === 'string' ? value.reason : undefined,
     remainingToday: isFiniteNumber(value.remainingToday) ? value.remainingToday : undefined,
   }
 }
@@ -478,13 +481,14 @@ const confirmFailureFromServerError = (serverError: ServerError): ConfirmPlanFai
     )
   }
   if (serverError.error === 'invalid_input') {
+    const expired = serverError.reason === 'plan_expired'
     return {
       ...toFailure(
         'invalid_input',
         serverError.remainingToday,
-        serverError.message || CONFIRM_FAILURE_MESSAGE,
+        serverError.message || (expired ? PLAN_EXPIRED_MESSAGE : CONFIRM_FAILURE_MESSAGE),
       ),
-      expired: serverError.message === PLAN_EXPIRED_MESSAGE,
+      expired,
     }
   }
   if (serverError.error === 'unauthorized') {

@@ -586,6 +586,7 @@ export function PlannerPage() {
                       <p className="mt-0.5 text-xs text-ink-muted">
                         {formatDateWithWeekday(currentPlan.week.weekStart)} –{' '}
                         {formatDateWithWeekday(currentPlan.week.weekEnd)} · {currentPlan.week.theme}
+                        ，任务从确认日开始
                       </p>
                     </div>
                     <Badge tone="brand">蓝图 v{currentPlan.version.version}</Badge>

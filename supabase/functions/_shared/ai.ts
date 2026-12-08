@@ -13,6 +13,8 @@ export interface ErrorResponse {
   ok: false
   error: ErrorCode
   message: string
+  /** 结构化原因标记，供前端做控制流，不依赖 message 文案。 */
+  reason?: string
   remainingToday?: number
 }
 
@@ -33,9 +35,11 @@ export const errorResponse = (
   message: string,
   status: number,
   remainingToday?: number,
+  reason?: string,
 ) => {
   const body: ErrorResponse = { ok: false, error, message }
   if (remainingToday !== undefined) body.remainingToday = remainingToday
+  if (reason) body.reason = reason
   return jsonResponse(body, status)
 }
 
