@@ -145,7 +145,9 @@ export function PlannerPage() {
   const [version, setVersion] = useState(0)
   const [goal, setGoal] = useState<StudyGoal | null>(null)
   const [recentAttempt, setRecentAttempt] = useState<AttemptHistoryItem | null>(null)
+  const [attemptLoading, setAttemptLoading] = useState(false)
   const [attemptError, setAttemptError] = useState('')
+  const [attemptVersion, setAttemptVersion] = useState(0)
 
   const [form, setForm] = useState<FormState>(emptyForm)
   const [errors, setErrors] = useState<FieldErrors>({})
@@ -174,35 +176,24 @@ export function PlannerPage() {
     let active = true
     setLoading(true)
     setError('')
-    setAttemptError('')
 
     const load = async () => {
-      const [goalResult, attemptResult] = await Promise.allSettled([
-        fetchStudyGoal(user.id),
-        fetchRecentAttempts(user.id, 1),
-      ])
-      if (!active) return
+      try {
+        const loadedGoal = await fetchStudyGoal(user.id)
+        if (!active) return
 
-      if (goalResult.status === 'fulfilled') {
-        setGoal(goalResult.value)
-        setForm(goalResult.value ? formFromGoal(goalResult.value) : emptyForm())
+        setGoal(loadedGoal)
+        setForm(loadedGoal ? formFromGoal(loadedGoal) : emptyForm())
         setErrors({})
         setSaveError('')
         setSaved(false)
-      } else {
-        console.error('加载备考目标失败：', goalResult.reason)
-        setError(toUserMessage(goalResult.reason, 'loadGoal'))
+      } catch (cause) {
+        console.error('加载备考目标失败：', cause)
+        if (!active) return
+        setError(toUserMessage(cause, 'loadGoal'))
+      } finally {
+        if (active) setLoading(false)
       }
-
-      if (attemptResult.status === 'fulfilled') {
-        setRecentAttempt(attemptResult.value[0] ?? null)
-      } else {
-        console.error('加载最近练习失败：', attemptResult.reason)
-        setRecentAttempt(null)
-        setAttemptError(toUserMessage(attemptResult.reason, 'recentAttempt'))
-      }
-
-      setLoading(false)
     }
 
     void load()
@@ -212,7 +203,40 @@ export function PlannerPage() {
     }
   }, [user, version])
 
+  useEffect(() => {
+    if (!user) {
+      setRecentAttempt(null)
+      setAttemptError('')
+      setAttemptLoading(false)
+      return
+    }
+
+    let active = true
+    setAttemptLoading(true)
+    setAttemptError('')
+
+    void fetchRecentAttempts(user.id, 1)
+      .then((items) => {
+        if (active) setRecentAttempt(items[0] ?? null)
+      })
+      .catch((cause: unknown) => {
+        console.error('加载最近练习失败：', cause)
+        if (!active) return
+        setRecentAttempt(null)
+        setAttemptError(toUserMessage(cause, 'recentAttempt'))
+      })
+      .finally(() => {
+        if (active) setAttemptLoading(false)
+      })
+
+    return () => {
+      active = false
+    }
+  }, [user, attemptVersion])
+
   const refresh = () => setVersion((value) => value + 1)
+
+  const retryAttempts = () => setAttemptVersion((value) => value + 1)
 
   const updateForm = (patch: Partial<FormState>) => {
     setForm((prev) => ({ ...prev, ...patch }))
@@ -322,16 +346,14 @@ export function PlannerPage() {
             <div className="space-y-5">
               {goal && (
                 <Card className="p-5">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div>
-                      <h2 className="flex items-center gap-2 text-base font-semibold text-ink">
-                        <Target size={16} className="text-ink-muted" />
-                        当前目标
-                      </h2>
-                      <p className="mt-0.5 text-xs text-ink-muted">
-                        上次保存于 {formatDate(goal.updatedAt)}
-                      </p>
-                    </div>
+                  <div>
+                    <h2 className="flex items-center gap-2 text-base font-semibold text-ink">
+                      <Target size={16} className="text-ink-muted" />
+                      当前目标
+                    </h2>
+                    <p className="mt-0.5 text-xs text-ink-muted">
+                      上次保存于 {formatDate(goal.updatedAt)}
+                    </p>
                   </div>
 
                   <dl className="mt-4 grid gap-3 sm:grid-cols-2">
@@ -366,7 +388,7 @@ export function PlannerPage() {
                             const meta = subjectMap[subject]
                             return (
                               <Badge key={subject} tone="amber">
-                                {meta?.name ?? subject}
+                                {meta.name}
                               </Badge>
                             )
                           })
@@ -376,7 +398,6 @@ export function PlannerPage() {
                       </dd>
                     </div>
                   </dl>
-
                 </Card>
               )}
 
@@ -564,15 +585,21 @@ export function PlannerPage() {
                 {recentAttempt && <Badge tone="brand">正确率参考</Badge>}
               </div>
 
-              {attemptError ? (
-                <div className="mt-4 rounded-2xl border border-dashed border-rose-200 bg-rose-50/40 px-4 py-6 text-center">
+              {attemptLoading ? (
+                <p className="mt-4 rounded-2xl border border-dashed border-line px-4 py-6 text-center text-sm text-ink-muted">
+                  正在读取最近练习…
+                </p>
+              ) : attemptError ? (
+                <div
+                  role="alert"
+                  className="mt-4 rounded-2xl border border-dashed border-rose-200 bg-rose-50/40 px-4 py-6 text-center"
+                >
                   <p className="text-sm leading-relaxed text-ink-soft">{attemptError}</p>
                   <Button
                     variant="secondary"
                     size="sm"
                     className="mt-3"
-                    onClick={refresh}
-                    disabled={loading}
+                    onClick={retryAttempts}
                   >
                     <RefreshCw size={14} />
                     重试
