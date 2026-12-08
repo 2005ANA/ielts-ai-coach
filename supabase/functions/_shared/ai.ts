@@ -224,6 +224,7 @@ export const readAiQuota = async (
   userId: string,
   now: Date = new Date(),
 ): Promise<AiQuotaState> => {
+  // 默认值必须与前端 src/lib/api.ts 的 AI_DAILY_LIMIT 保持一致。
   const dailyLimit = readNumberEnv('DAILY_LIMIT', 5)
   const monthlyBudget = readNumberEnv('MONTHLY_BUDGET_CNY', 100)
 

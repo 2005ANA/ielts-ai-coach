@@ -32,7 +32,7 @@ const isWeek = (value: unknown, totalWeeks: number): value is PlanBlueprintWeek 
   return isText(value.theme)
 }
 
-/** 与服务端 parseBlueprint 同规则：结构不合法直接拒绝展示。 */
+/** 与服务端 parseBlueprint 同规则：结构不合法（含周主题重复）直接拒绝展示。 */
 export const isPlanBlueprint = (value: unknown): value is PlanBlueprint => {
   if (!isRecord(value)) return false
   if (!isFiniteNumber(value.totalWeeks) || !Number.isInteger(value.totalWeeks)) return false
@@ -52,10 +52,14 @@ export const isPlanBlueprint = (value: unknown): value is PlanBlueprint => {
   if (weeksSum !== value.totalWeeks) return false
 
   const seen = new Set<number>()
+  const themes = new Set<string>()
   for (const item of value.weeks) {
     if (!isWeek(item, value.totalWeeks)) return false
     if (seen.has(item.week)) return false
+    const theme = item.theme.trim()
+    if (themes.has(theme)) return false
     seen.add(item.week)
+    themes.add(theme)
   }
 
   return true

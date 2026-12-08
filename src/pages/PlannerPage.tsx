@@ -315,7 +315,9 @@ export function PlannerPage() {
       const result = await generateBlueprint()
       if (result.ok) {
         setPreview(result.blueprint)
-        setRemainingToday(result.remainingToday)
+        if (result.remainingToday !== undefined) {
+          setRemainingToday(result.remainingToday)
+        }
       } else {
         setGenerateError(result.message)
         if (result.remainingToday !== undefined) {

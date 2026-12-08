@@ -105,7 +105,7 @@ const cleanedText = (value: unknown): string | null => {
  * 结构不合法一律返回 null，不落库、不扣次：
  * - 单周只允许 1 个阶段；多周 2–5 个阶段且不超过总周数；
  * - 各阶段周数之和等于总周数；
- * - weeks 恰好 1..totalWeeks 且不重复、主题非空。
+ * - weeks 恰好 1..totalWeeks 且不重复、主题非空且互不重复。
  */
 export const parseBlueprint = (value: unknown, totalWeeks: number): Blueprint | null => {
   if (!isRecord(value)) return null
@@ -149,6 +149,7 @@ export const parseBlueprint = (value: unknown, totalWeeks: number): Blueprint | 
 
   const weeks: BlueprintWeek[] = []
   const seen = new Set<number>()
+  const themes = new Set<string>()
   for (const item of value.weeks) {
     if (!isRecord(item)) return null
     if (
@@ -162,9 +163,10 @@ export const parseBlueprint = (value: unknown, totalWeeks: number): Blueprint | 
     if (seen.has(item.week)) return null
 
     const theme = cleanedText(item.theme)
-    if (!theme) return null
+    if (!theme || themes.has(theme)) return null
 
     seen.add(item.week)
+    themes.add(theme)
     weeks.push({ week: item.week, theme })
   }
 

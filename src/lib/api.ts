@@ -317,7 +317,8 @@ export type GenerateBlueprintResult =
   | {
       ok: true
       blueprint: PlanBlueprint
-      remainingToday: number
+      /** 服务端成功时必返回；缺失时保留页面已有的剩余次数，不回落到 0。 */
+      remainingToday?: number
     }
   | AiFailure
 
@@ -401,7 +402,7 @@ const parseBlueprintSuccess = (value: unknown): GenerateBlueprintResult => {
   return {
     ok: true,
     blueprint: value.blueprint,
-    remainingToday: isFiniteNumber(value.remainingToday) ? value.remainingToday : 0,
+    remainingToday: isFiniteNumber(value.remainingToday) ? value.remainingToday : undefined,
   }
 }
 

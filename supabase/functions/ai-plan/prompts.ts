@@ -5,6 +5,10 @@ const SUBJECT_LABELS: { id: string; name: string }[] = [
   { id: 'speaking', name: '口语' },
 ]
 
+/** 内置备考方法论常量，首期不读外部资料，避免 AI 自行发明体系。 */
+const PLAN_METHODOLOGY =
+  '基础期重建词汇与题型方法；强化期按薄弱项专项突破；冲刺期全真模考与错题复盘。每周至少保留一次完整模考或整篇写作，输入与输出科目交替安排。'
+
 export const PLAN_SYSTEM_PROMPT = `你是雅思备考规划师，负责把用户的考试目标拆成“阶段 + 每周主题”的备考蓝图。
 
 硬性要求：
@@ -50,6 +54,8 @@ export const buildBlueprintUserPrompt = (params: BlueprintPromptParams): string 
     `每日可用学习时长：${params.dailyMinutes} 分钟。`,
     `薄弱项：${weak}。`,
     `现有题集数量：${setCounts}。`,
+    `可参考的题库资料数量：0（本期不接入资料库）。`,
+    `内置备考方法论：${PLAN_METHODOLOGY}`,
     '当前没有可参考的题库资料：不要编造题集名称、编号或题库 ID。',
     'weeks 数组必须从 1 到总周数连续编号，主题之间不要重复。',
   ].join('\n')
