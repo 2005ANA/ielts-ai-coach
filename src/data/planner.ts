@@ -1,4 +1,5 @@
 import type { StudyGoal, SubjectId } from '../types'
+import { subjects } from './subjects'
 import { supabase } from '../lib/supabase'
 
 const GOAL_COLUMNS = 'user_id, exam_date, target_band, daily_minutes, weak_subjects, updated_at'
@@ -12,7 +13,7 @@ interface StudyGoalRow {
   updated_at: string
 }
 
-const SUBJECT_IDS: readonly SubjectId[] = ['listening', 'reading', 'writing', 'speaking']
+const SUBJECT_IDS: readonly SubjectId[] = subjects.map((subject) => subject.id)
 
 const toWeakSubjects = (value: string[] | null): SubjectId[] =>
   (value ?? []).filter((item): item is SubjectId =>
@@ -48,7 +49,9 @@ export async function fetchStudyGoal(userId: string): Promise<StudyGoal | null> 
   return mapGoalRow(data)
 }
 
-export async function saveStudyGoal(goal: StudyGoal): Promise<StudyGoal> {
+export type StudyGoalInput = Omit<StudyGoal, 'updatedAt'>
+
+export async function saveStudyGoal(goal: StudyGoalInput): Promise<StudyGoal> {
   const { data, error } = await supabase
     .from('study_goals')
     .upsert(

@@ -13,7 +13,7 @@ import type { StudyGoal, SubjectId } from '../types'
 import { useAuth } from '../context/AuthContext'
 import { fetchRecentAttempts, type AttemptHistoryItem } from '../data/attempts'
 import { fetchStudyGoal, saveStudyGoal } from '../data/planner'
-import { subjects } from '../data/subjects'
+import { subjectMap, subjects } from '../data/subjects'
 import { toUserMessage } from '../lib/api'
 import { formatBand, formatDate, formatPercent, relativeDay } from '../lib/format'
 import { cn } from '../lib/cn'
@@ -28,6 +28,10 @@ const MAX_BAND = 9
 const MIN_DAILY_MINUTES = 15
 const MAX_DAILY_MINUTES = 600
 const LIGHT_PLAN_DAYS = 7
+const TIGHT_PLAN_DAYS = 13
+const FAR_PLAN_DAYS = 365
+const MIN_RECOMMENDED_MINUTES = 30
+const RECOMMENDED_MINUTES = 45
 const DATE_PATTERN = /^(\d{4})-(\d{2})-(\d{2})$/
 
 interface FormState {
@@ -108,7 +112,7 @@ const validate = (form: FormState): FieldErrors => {
   if (!form.targetBand.trim() || !Number.isFinite(band)) {
     errors.targetBand = '请填写目标分数'
   } else if (band < MIN_BAND || band > MAX_BAND) {
-    errors.targetBand = '目标分数需在 4.0–9.0 之间，且保留一位小数'
+    errors.targetBand = `目标分数需在 ${MIN_BAND.toFixed(1)}–${MAX_BAND.toFixed(1)} 之间，且保留一位小数`
   } else if (Math.abs(band * 10 - Math.round(band * 10)) > 1e-9) {
     errors.targetBand = '目标分数需保留一位小数，例如 6.5'
   }
@@ -121,7 +125,7 @@ const validate = (form: FormState): FieldErrors => {
     dailyMinutes < MIN_DAILY_MINUTES ||
     dailyMinutes > MAX_DAILY_MINUTES
   ) {
-    errors.dailyMinutes = '每日时长需在 15–600 分钟之间'
+    errors.dailyMinutes = `每日时长需在 ${MIN_DAILY_MINUTES}–${MAX_DAILY_MINUTES} 分钟之间`
   }
 
   return errors
@@ -152,9 +156,13 @@ export function PlannerPage() {
   const formDaysUntil = form.examDate ? daysUntil(form.examDate) : null
   const showLightPlanHint =
     formDaysUntil !== null && formDaysUntil >= 0 && formDaysUntil < LIGHT_PLAN_DAYS
+  const showTightPlanHint =
+    formDaysUntil !== null && formDaysUntil >= 1 && formDaysUntil <= TIGHT_PLAN_DAYS
+  const showFarPlanHint = formDaysUntil !== null && formDaysUntil > FAR_PLAN_DAYS
+  const formDailyMinutes = form.dailyMinutes.trim() ? Number(form.dailyMinutes) : null
+  const showShortMinutesHint =
+    formDailyMinutes !== null && formDailyMinutes > 0 && formDailyMinutes < MIN_RECOMMENDED_MINUTES
   const savedDaysUntil = goal ? daysUntil(goal.examDate) : null
-  const showSavedLightPlanHint =
-    savedDaysUntil !== null && savedDaysUntil >= 0 && savedDaysUntil < LIGHT_PLAN_DAYS
 
   useEffect(() => {
     if (!user) {
@@ -231,7 +239,6 @@ export function PlannerPage() {
         targetBand: Number(form.targetBand),
         dailyMinutes: Number(form.dailyMinutes),
         weakSubjects: form.weakSubjects,
-        updatedAt: new Date().toISOString(),
       })
       setGoal(savedGoal)
       setForm(formFromGoal(savedGoal))
@@ -250,10 +257,12 @@ export function PlannerPage() {
         title="备考军师"
         description="先设定考试日期、目标分数与每天能投入的时间，后面的备考蓝图会据此安排。目标只保存在你的账号下。"
         actions={
-          <Button variant="secondary" size="sm" onClick={refresh} disabled={loading}>
-            <RefreshCw size={15} className={cn(loading && 'animate-spin')} />
-            重新加载
-          </Button>
+          error ? undefined : (
+            <Button variant="secondary" size="sm" onClick={refresh} disabled={loading}>
+              <RefreshCw size={15} className={cn(loading && 'animate-spin')} />
+              重新加载
+            </Button>
+          )
         }
       />
 
@@ -280,6 +289,18 @@ export function PlannerPage() {
               icon={<Compass size={22} />}
               title="先定一个目标"
               description="填写考试日期、目标分数和每天可投入的时长，保存后随时回来调整。下一步会据此生成备考蓝图。"
+              action={
+                <Button
+                  onClick={() => {
+                    const field = document.getElementById('planner-exam-date')
+                    field?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+                    field?.focus({ preventScroll: true })
+                  }}
+                >
+                  设置备考目标
+                  <ArrowRight size={16} />
+                </Button>
+              }
             />
           )}
 
@@ -307,7 +328,7 @@ export function PlannerPage() {
                         {examDateLabel(goal.examDate)}
                         {savedDaysUntil !== null && savedDaysUntil >= 0 && (
                           <span className="ml-1.5 text-xs font-normal text-ink-muted">
-                            还有 {savedDaysUntil} 天
+                            {savedDaysUntil === 0 ? '今天考试' : `还有 ${savedDaysUntil} 天`}
                           </span>
                         )}
                       </dd>
@@ -343,11 +364,6 @@ export function PlannerPage() {
                     </div>
                   </dl>
 
-                  {showSavedLightPlanHint && (
-                    <p className="mt-3 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs leading-relaxed text-amber-800">
-                      距离考试不足 7 天，建议只安排复习、错题和模考为主的轻量任务。
-                    </p>
-                  )}
                 </Card>
               )}
 
@@ -402,7 +418,17 @@ export function PlannerPage() {
                     )}
                     {showLightPlanHint && (
                       <span className="mt-1.5 block rounded-lg bg-amber-50 px-2.5 py-1.5 text-xs leading-relaxed text-amber-800">
-                        距离考试不足 7 天，建议只安排复习、错题和模考为主的轻量任务。
+                        距离考试不足 {LIGHT_PLAN_DAYS} 天，建议只安排复习、错题和模考为主的轻量任务。
+                      </span>
+                    )}
+                    {showTightPlanHint && (
+                      <span className="mt-1.5 block rounded-lg bg-amber-50 px-2.5 py-1.5 text-xs leading-relaxed text-amber-800">
+                        时间较紧，建议以模考和薄弱项为主。
+                      </span>
+                    )}
+                    {showFarPlanHint && (
+                      <span className="mt-1.5 block rounded-lg bg-sky-50 px-2.5 py-1.5 text-xs leading-relaxed text-sky-800">
+                        考试日期超过 12 个月，建议先排前 3 个月，到期后请重新规划。
                       </span>
                     )}
                   </label>
@@ -472,6 +498,11 @@ export function PlannerPage() {
                           {errors.dailyMinutes}
                         </span>
                       )}
+                      {showShortMinutesHint && (
+                        <span className="mt-1.5 block rounded-lg bg-amber-50 px-2.5 py-1.5 text-xs leading-relaxed text-amber-800">
+                          每天投入时间偏少，建议每天至少 {RECOMMENDED_MINUTES} 分钟。
+                        </span>
+                      )}
                     </label>
                   </div>
 
@@ -533,7 +564,7 @@ export function PlannerPage() {
                 >
                   <p className="truncate text-sm font-medium text-ink">{recentAttempt.title}</p>
                   <p className="mt-1 text-xs text-ink-muted">
-                    {recentAttempt.subject === 'listening' ? '听力' : '阅读'} ·{' '}
+                    {subjectMap[recentAttempt.subject].name} ·{' '}
                     {relativeDay(recentAttempt.finishedAt)}
                   </p>
                   <div className="mt-3 flex items-end justify-between gap-3">
