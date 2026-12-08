@@ -77,7 +77,6 @@ interface SavedPlan {
   versionId: string
   version: number
   undoDeadline: string | null
-  weekId: string
   tasks: SavedTaskRow[]
 }
 
@@ -96,7 +95,6 @@ const parseSavedPlan = (value: unknown): SavedPlan | null => {
     return null
   }
   if (!isNullableString(value.undoDeadline)) return null
-  if (typeof value.weekId !== 'string') return null
   if (!Array.isArray(value.tasks) || value.tasks.length === 0) return null
 
   const tasks: SavedTaskRow[] = []
@@ -130,7 +128,6 @@ const parseSavedPlan = (value: unknown): SavedPlan | null => {
     versionId: value.versionId,
     version: value.version,
     undoDeadline: value.undoDeadline,
-    weekId: value.weekId,
     tasks,
   }
 }
@@ -368,7 +365,7 @@ Deno.serve(async (req: Request) => {
     return errorResponse('invalid_input', PLAN_EXPIRED_MESSAGE, 400, remainingToday)
   }
 
-  const weekStartISO = fromEpochDay(firstAllowedEpoch)
+  const weekStartISO = fromEpochDay(startMondayEpoch)
   const weekEndISO = fromEpochDay(weekEndEpoch)
   const firstAllowedDay = firstAllowedEpoch - startMondayEpoch + 1
   const maxDay = weekEndEpoch - startMondayEpoch + 1

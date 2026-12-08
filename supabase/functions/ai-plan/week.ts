@@ -138,7 +138,8 @@ const cleanedText = (value: unknown): string | null => {
 }
 
 /**
- * 结构不合法返回 null（不落库、不扣次）；单条任务越界或超时长只丢弃该任务。
+ * 结构不合法返回 null（不落库、不扣次）；单条任务越界只丢弃该任务。
+ * 单条任务超过每日可用时长、或裁剪后无任务则本次失败。
  * 题集 ID 不在目录或科目不匹配时保留任务、去掉绑定，不算失败。
  */
 export const parseWeekPlan = (
@@ -189,8 +190,8 @@ export const parseWeekPlan = (
     // 越界日期：第 1 周从确认日开始，到本周日且不晚于考试前一天
     if (planEpoch < context.firstAllowedEpoch || planEpoch > context.weekEndEpoch) continue
 
-    // 单条任务就超过每日可用时长时无法裁剪出合法方案，只丢这一条
-    if (durationMinutes > context.dailyMinutes) continue
+    // 单个任务就超过每日可用时长，无法裁剪出合法方案，本次生成失败
+    if (durationMinutes > context.dailyMinutes) return null
 
     const used = usedByDay.get(day) ?? 0
     // 单日合计超时长：按返回顺序保留靠前任务，丢弃靠后的

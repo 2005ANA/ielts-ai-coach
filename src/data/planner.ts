@@ -1,5 +1,5 @@
 import type { CurrentPlan, PlanTask, StudyGoal } from '../types'
-import { AI_DAILY_LIMIT } from '../lib/api'
+import { AI_DAILY_LIMIT, USER_ERROR_MESSAGES } from '../lib/api'
 import { mapStudyGoalRow, type StudyGoalRow } from '../lib/mappers'
 import { isPlanTaskType } from '../lib/planWeek'
 import { supabase } from '../lib/supabase'
@@ -114,8 +114,6 @@ interface PlanTaskRow {
   set_title: string | null
 }
 
-const PLAN_LOAD_ERROR = '加载备考计划失败，请稍后重试'
-
 /** 读取本人当前蓝图版本与第 1 周；RLS 已限制本人可见，这里再校验一次 user_id。 */
 export async function fetchCurrentPlan(userId: string): Promise<CurrentPlan | null> {
   const { data: versionRow, error: versionError } = await supabase
@@ -127,7 +125,7 @@ export async function fetchCurrentPlan(userId: string): Promise<CurrentPlan | nu
 
   if (versionError) {
     console.error('加载蓝图版本失败：', versionError.message)
-    throw new Error(PLAN_LOAD_ERROR)
+    throw new Error(USER_ERROR_MESSAGES.loadPlan)
   }
 
   if (!versionRow || versionRow.user_id !== userId) return null
@@ -141,7 +139,7 @@ export async function fetchCurrentPlan(userId: string): Promise<CurrentPlan | nu
 
   if (weekError) {
     console.error('加载第 1 周失败：', weekError.message)
-    throw new Error(PLAN_LOAD_ERROR)
+    throw new Error(USER_ERROR_MESSAGES.loadPlan)
   }
 
   if (!weekRow || weekRow.user_id !== userId) return null
@@ -156,7 +154,7 @@ export async function fetchCurrentPlan(userId: string): Promise<CurrentPlan | nu
 
   if (taskError) {
     console.error('加载第 1 周任务失败：', taskError.message)
-    throw new Error(PLAN_LOAD_ERROR)
+    throw new Error(USER_ERROR_MESSAGES.loadPlan)
   }
 
   const tasks: PlanTask[] = []

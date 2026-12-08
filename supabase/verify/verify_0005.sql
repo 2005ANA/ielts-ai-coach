@@ -47,6 +47,15 @@ where conrelid in ('public.plan_versions'::regclass, 'public.plan_tasks'::regcla
 --   plan_tasks_type_check：
 --     CHECK type IN ('dictation','listening','reading','writing','speaking','review')
 
+-- ④-2 资料 ID 只保留占位列，本期恒为空
+select column_name, data_type, is_nullable
+from information_schema.columns
+where table_schema = 'public'
+  and table_name = 'plan_tasks'
+  and column_name in ('set_id', 'resource_id')
+order by column_name;
+-- 期望：resource_id 为 uuid 且可空；没有指向资料表的外键
+
 -- ⑤ 写入函数只有 service_role 可执行
 select has_function_privilege(
          'authenticated',
@@ -67,10 +76,22 @@ begin;
 insert into public.plan_versions (user_id, version, goal_snapshot, blueprint, is_current)
 values ('<任一存在的 profiles.id>', 1, '{}'::jsonb, '{}'::jsonb, true);
 
-insert into public.plan_versions (user_id, version, goal_snapshot, blueprint, is_current)
-values ('<任一存在的 profiles.id>', 2, '{}'::jsonb, '{}'::jsonb, true);
--- 期望报错：duplicate key value violates unique constraint "plan_versions_one_current"
--- 拿到该报错后删掉上面这条 insert，再继续执行后续语句。
+do $$
+declare
+  blocked boolean := false;
+begin
+  begin
+    insert into public.plan_versions (user_id, version, goal_snapshot, blueprint, is_current)
+    values ('<任一存在的 profiles.id>', 2, '{}'::jsonb, '{}'::jsonb, true);
+  exception when unique_violation then
+    blocked := true;
+  end;
+
+  if not blocked then
+    raise exception 'plan_versions_one_current 未拦截第二个当前版本';
+  end if;
+end $$;
+-- 期望：不报错；第二个当前版本被 plan_versions_one_current 拦截
 
 -- ⑥-2 归档行必须同时带 archived_at 与约 24 小时后的 undo_deadline
 update public.plan_versions

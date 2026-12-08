@@ -31,6 +31,26 @@ export const formatDate = (iso: string) => dateFormatter.format(new Date(iso))
 export const formatDay = (iso: string) =>
   new Intl.DateTimeFormat('zh-CN', { month: 'numeric', day: 'numeric' }).format(new Date(iso))
 
+const WEEKDAY_LABELS = ['周日', '周一', '周二', '周三', '周四', '周五', '周六']
+
+/** 计划日期是无时区的 YYYY-MM-DD，按本地年月日解析，避免 UTC 换算跨天。 */
+export const formatDateWithWeekday = (iso: string): string => {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso)
+  if (!match) return iso
+  const year = Number(match[1])
+  const month = Number(match[2])
+  const day = Number(match[3])
+  const date = new Date(year, month - 1, day)
+  if (
+    date.getFullYear() !== year ||
+    date.getMonth() !== month - 1 ||
+    date.getDate() !== day
+  ) {
+    return iso
+  }
+  return `${month}月${day}日 ${WEEKDAY_LABELS[date.getDay()]}`
+}
+
 export const relativeDay = (iso: string) => {
   const now = new Date()
   const target = new Date(iso)

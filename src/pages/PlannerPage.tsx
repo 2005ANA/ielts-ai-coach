@@ -26,12 +26,17 @@ import {
   AI_DAILY_LIMIT,
   AI_ERROR_MESSAGES,
   CONFIRM_BUTTON_LABEL,
-  PLAN_EXPIRED_MESSAGE,
   confirmPlan,
   generateBlueprint,
   toUserMessage,
 } from '../lib/api'
-import { formatBand, formatDate, formatPercent, relativeDay } from '../lib/format'
+import {
+  formatBand,
+  formatDate,
+  formatDateWithWeekday,
+  formatPercent,
+  relativeDay,
+} from '../lib/format'
 import { cn } from '../lib/cn'
 import { PageHeader } from '../components/layout/PageHeader'
 import { Badge } from '../components/ui/Badge'
@@ -108,14 +113,6 @@ const examDateLabel = (iso: string): string => {
     month: 'long',
     day: 'numeric',
   }).format(date)
-}
-
-const WEEKDAY_LABELS = ['周日', '周一', '周二', '周三', '周四', '周五', '周六']
-
-const planDayLabel = (iso: string): string => {
-  const date = parseLocalDate(iso)
-  if (!date) return iso
-  return `${date.getMonth() + 1}月${date.getDate()}日 ${WEEKDAY_LABELS[date.getDay()]}`
 }
 
 const TASK_TYPE_LABELS: Record<PlanTaskType, string> = {
@@ -415,7 +412,7 @@ export function PlannerPage() {
         }
       } else {
         setConfirmError(result.message)
-        if (result.message === PLAN_EXPIRED_MESSAGE) {
+        if (result.expired) {
           setPreview(null)
         }
         if (result.remainingToday !== undefined) {
@@ -587,8 +584,8 @@ export function PlannerPage() {
                         第 1 周
                       </h2>
                       <p className="mt-0.5 text-xs text-ink-muted">
-                        {planDayLabel(currentPlan.week.weekStart)} –{' '}
-                        {planDayLabel(currentPlan.week.weekEnd)} · {currentPlan.week.theme}
+                        {formatDateWithWeekday(currentPlan.week.weekStart)} –{' '}
+                        {formatDateWithWeekday(currentPlan.week.weekEnd)} · {currentPlan.week.theme}
                       </p>
                     </div>
                     <Badge tone="brand">蓝图 v{currentPlan.version.version}</Badge>
@@ -613,7 +610,7 @@ export function PlannerPage() {
                     {planDayGroups.map((group) => (
                       <div key={group.date}>
                         <p className="text-xs font-medium text-ink-muted">
-                          {planDayLabel(group.date)}
+                          {formatDateWithWeekday(group.date)}
                         </p>
                         <ul className="mt-1.5 space-y-1.5">
                           {group.tasks.map((task) => (

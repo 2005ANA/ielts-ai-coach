@@ -59,12 +59,14 @@ create table if not exists public.plan_tasks (
   set_id uuid references public.question_sets(id) on delete set null,
   set_title text,
   set_subject text,
+  resource_id uuid,
   sort_order int not null default 0,
   created_at timestamptz not null default now()
 );
 
 comment on table public.plan_tasks is '周计划任务：首期只读，不绑定每日打卡';
 comment on column public.plan_tasks.set_id is '绑定的题集；题集删除或校验不通过时为 null，任务保留';
+comment on column public.plan_tasks.resource_id is '资料 ID 占位：本期恒为空、不加外键，F15 资料库开放后启用';
 
 create index if not exists plan_tasks_user_date on public.plan_tasks(user_id, plan_date);
 create index if not exists plan_tasks_week_order on public.plan_tasks(week_id, plan_date, sort_order);

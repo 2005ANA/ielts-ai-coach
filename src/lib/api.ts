@@ -451,6 +451,11 @@ export interface ConfirmPlanParams {
   blueprint: PlanBlueprint
 }
 
+export type ConfirmPlanFailure = AiFailure & {
+  /** 预览日期骨架已过期，页面应丢弃该预览。 */
+  expired?: boolean
+}
+
 export type ConfirmPlanResult =
   | {
       ok: true
@@ -458,10 +463,10 @@ export type ConfirmPlanResult =
       /** 确认成功后服务端必返回；缺失时保留页面已有的剩余次数。 */
       remainingToday?: number
     }
-  | AiFailure
+  | ConfirmPlanFailure
 
 /** 确认类请求优先透传服务端的具体原因（过期、周末分支、第 1 周失败）。 */
-const confirmFailureFromServerError = (serverError: ServerError): AiFailure => {
+const confirmFailureFromServerError = (serverError: ServerError): ConfirmPlanFailure => {
   if (serverError.message) {
     console.warn(`确认蓝图返回 ${serverError.error}：${serverError.message}`)
   }
@@ -473,11 +478,14 @@ const confirmFailureFromServerError = (serverError: ServerError): AiFailure => {
     )
   }
   if (serverError.error === 'invalid_input') {
-    return toFailure(
-      'invalid_input',
-      serverError.remainingToday,
-      serverError.message || CONFIRM_FAILURE_MESSAGE,
-    )
+    return {
+      ...toFailure(
+        'invalid_input',
+        serverError.remainingToday,
+        serverError.message || CONFIRM_FAILURE_MESSAGE,
+      ),
+      expired: serverError.message === PLAN_EXPIRED_MESSAGE,
+    }
   }
   if (serverError.error === 'unauthorized') {
     return toFailure('unauthorized', serverError.remainingToday, PLAN_UNAUTHORIZED_MESSAGE)
@@ -485,7 +493,9 @@ const confirmFailureFromServerError = (serverError: ServerError): AiFailure => {
   return toFailure(serverError.error, serverError.remainingToday)
 }
 
-const mapConfirmHttpError = async (error: FunctionsHttpError): Promise<AiFailure> => {
+const mapConfirmHttpError = async (
+  error: FunctionsHttpError,
+): Promise<ConfirmPlanFailure> => {
   const response = error.context as Response | null
   let serverError: ServerError | null = null
 
