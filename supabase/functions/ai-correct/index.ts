@@ -1,5 +1,20 @@
 import { createClient } from 'npm:@supabase/supabase-js@2'
 import {
+  authenticateRequest,
+  callDeepSeek,
+  computeCostCny,
+  CORS_HEADERS,
+  errorResponse,
+  isFiniteNumber,
+  isRecord,
+  isStringArray,
+  jsonResponse,
+  parseJsonObject,
+  quotaErrorResponse,
+  readAiQuota,
+  recordAiUsage,
+} from '../_shared/ai.ts'
+import {
   buildSpeakingUserPrompt,
   buildWritingUserPrompt,
   SPEAKING_SYSTEM_PROMPT,
@@ -7,23 +22,7 @@ import {
   type WritingTask,
 } from './prompts.ts'
 
-type ErrorCode =
-  | 'unauthorized'
-  | 'limit_exceeded'
-  | 'budget_exceeded'
-  | 'upstream_error'
-  | 'invalid_input'
-
-interface ErrorResponse {
-  ok: false
-  error: ErrorCode
-  message: string
-  remainingToday?: number
-}
-
-interface UsageCostRow {
-  cost_cny: number | string
-}
+const DEEPSEEK_TIMEOUT_MS = 45_000
 
 type CriterionKey = 'task' | 'coherence' | 'lexical' | 'grammar'
 
@@ -43,13 +42,6 @@ interface BandReport {
   upgradedSentences: { before: string; after: string; reason: string }[]
 }
 
-interface DeepSeekJsonResult {
-  content: string
-  tokensIn: number
-  tokensOut: number
-  model: string
-}
-
 interface SpeakingFeedback {
   overall: number
   fluency: number
@@ -61,74 +53,13 @@ interface SpeakingFeedback {
   improvements: string[]
 }
 
-const CORS_HEADERS: Record<string, string> = {
-  'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
-  'Access-Control-Allow-Methods': 'POST, OPTIONS',
-}
-
-const DEEPSEEK_TIMEOUT_MS = 45_000
-const DEEPSEEK_ENDPOINT = 'https://api.deepseek.com/chat/completions'
-const DEFAULT_MODEL = 'deepseek-v4-pro'
-
 const CRITERION_KEYS: readonly CriterionKey[] = ['task', 'coherence', 'lexical', 'grammar']
-
-const jsonResponse = (body: unknown, status = 200) =>
-  new Response(JSON.stringify(body), {
-    status,
-    headers: { ...CORS_HEADERS, 'Content-Type': 'application/json' },
-  })
-
-const errorResponse = (
-  error: ErrorCode,
-  message: string,
-  status: number,
-  remainingToday?: number,
-) => {
-  const body: ErrorResponse = { ok: false, error, message }
-  if (remainingToday !== undefined) body.remainingToday = remainingToday
-  return jsonResponse(body, status)
-}
-
-const readNumberEnv = (name: string, fallback: number) => {
-  const raw = Deno.env.get(name)?.trim()
-  if (!raw) return fallback
-  const value = Number(raw)
-  return Number.isFinite(value) && value >= 0 ? value : fallback
-}
-
-const UTC8_OFFSET_MS = 8 * 60 * 60 * 1000
-
-const startOfUtc8Day = (now: Date) => {
-  const shifted = new Date(now.getTime() + UTC8_OFFSET_MS)
-  const startUtc = Date.UTC(
-    shifted.getUTCFullYear(),
-    shifted.getUTCMonth(),
-    shifted.getUTCDate(),
-  )
-  return new Date(startUtc - UTC8_OFFSET_MS).toISOString()
-}
-
-const startOfUtc8Month = (now: Date) => {
-  const shifted = new Date(now.getTime() + UTC8_OFFSET_MS)
-  const startUtc = Date.UTC(shifted.getUTCFullYear(), shifted.getUTCMonth(), 1)
-  return new Date(startUtc - UTC8_OFFSET_MS).toISOString()
-}
-
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null
-
-const isFiniteNumber = (value: unknown): value is number =>
-  typeof value === 'number' && Number.isFinite(value)
 
 const isBand = (value: unknown): value is number =>
   isFiniteNumber(value) && value >= 0 && value <= 9
 
 const isCriterionKey = (value: unknown): value is CriterionKey =>
   CRITERION_KEYS.some((key) => key === value)
-
-const isStringArray = (value: unknown): value is string[] =>
-  Array.isArray(value) && value.every((item) => typeof item === 'string')
 
 const parseCriterion = (value: unknown): BandCriterion | null => {
   if (!isRecord(value)) return null
@@ -241,99 +172,6 @@ const parseSpeakingFeedback = (value: unknown): SpeakingFeedback | null => {
   }
 }
 
-const stripCodeFence = (text: string) => {
-  const trimmed = text.trim()
-  const match = /^```(?:json)?\s*([\s\S]*?)\s*```$/i.exec(trimmed)
-  return match ? match[1] : trimmed
-}
-
-const parseJsonObject = (text: string): unknown => {
-  try {
-    const parsed: unknown = JSON.parse(stripCodeFence(text))
-    return parsed
-  } catch {
-    return null
-  }
-}
-
-const parseDeepSeekPayload = (
-  payload: unknown,
-  model: string,
-): DeepSeekJsonResult | null => {
-  if (!isRecord(payload)) return null
-  if (!Array.isArray(payload.choices) || !payload.choices.length) return null
-
-  const firstChoice = payload.choices[0]
-  if (!isRecord(firstChoice) || !isRecord(firstChoice.message)) return null
-  if (typeof firstChoice.message.content !== 'string') return null
-
-  const usage = isRecord(payload.usage) ? payload.usage : {}
-  const tokensIn = isFiniteNumber(usage.prompt_tokens)
-    ? Math.max(0, Math.round(usage.prompt_tokens))
-    : 0
-  const tokensOut = isFiniteNumber(usage.completion_tokens)
-    ? Math.max(0, Math.round(usage.completion_tokens))
-    : 0
-
-  return { content: firstChoice.message.content, tokensIn, tokensOut, model }
-}
-
-const callDeepSeek = async (
-  systemPrompt: string,
-  userPrompt: string,
-  maxTokens: number,
-): Promise<DeepSeekJsonResult | null> => {
-  const apiKey = Deno.env.get('DEEPSEEK_API_KEY')?.trim()
-  if (!apiKey) {
-    console.error('Edge Function 缺少 DEEPSEEK_API_KEY')
-    return null
-  }
-
-  const model = Deno.env.get('DEEPSEEK_MODEL')?.trim() || DEFAULT_MODEL
-
-  try {
-    const response = await fetch(DEEPSEEK_ENDPOINT, {
-      method: 'POST',
-      headers: {
-        Authorization: `Bearer ${apiKey}`,
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({
-        model,
-        messages: [
-          { role: 'system', content: systemPrompt },
-          { role: 'user', content: userPrompt },
-        ],
-        response_format: { type: 'json_object' },
-        temperature: 0.3,
-        max_tokens: maxTokens,
-        stream: false,
-        thinking: { type: 'disabled' },
-      }),
-      signal: AbortSignal.timeout(DEEPSEEK_TIMEOUT_MS),
-    })
-
-    if (!response.ok) {
-      const detail = await response.text().catch(() => '')
-      console.error(`DeepSeek 返回 ${response.status}：${detail.slice(0, 300)}`)
-      return null
-    }
-
-    const payload: unknown = await response.json()
-    return parseDeepSeekPayload(payload, model)
-  } catch (cause) {
-    const message = cause instanceof Error ? cause.message : String(cause)
-    console.error('DeepSeek 调用失败：', message)
-    return null
-  }
-}
-
-const computeCostCny = (tokensIn: number, tokensOut: number) => {
-  const unitPriceIn = readNumberEnv('UNIT_PRICE_IN', 0)
-  const unitPriceOut = readNumberEnv('UNIT_PRICE_OUT', 0)
-  return Number((tokensIn * unitPriceIn + tokensOut * unitPriceOut).toFixed(4))
-}
-
 Deno.serve(async (req: Request) => {
   if (req.method === 'OPTIONS') {
     return new Response('ok', { headers: CORS_HEADERS })
@@ -356,77 +194,23 @@ Deno.serve(async (req: Request) => {
   })
 
   // 1. 校验 Authorization: Bearer <access_token>
-  const authHeader = req.headers.get('Authorization') ?? ''
-  const token = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : ''
+  const auth = await authenticateRequest(supabase, req, {
+    missing: '请先登录后再使用 AI 批改',
+    invalid: '登录状态已失效，请重新登录',
+  })
+  if (!auth.ok) return auth.response
 
-  if (!token) {
-    return errorResponse('unauthorized', '请先登录后再使用 AI 批改', 401)
-  }
+  const userId = auth.userId
 
-  const { data: authData, error: authError } = await supabase.auth.getUser(token)
-  if (authError || !authData.user) {
-    console.error('JWT 校验失败：', authError?.message ?? 'no user')
-    return errorResponse('unauthorized', '登录状态已失效，请重新登录', 401)
-  }
+  // 2. 当日次数 + 全站月预算（与计划功能共用同一额度池）
+  const quotaState = await readAiQuota(supabase, userId)
+  const quotaResponse = quotaErrorResponse(quotaState)
+  if (quotaResponse) return quotaResponse
 
-  const userId = authData.user.id
-  const dailyLimit = readNumberEnv('DAILY_LIMIT', 5)
-  const monthlyBudget = readNumberEnv('MONTHLY_BUDGET_CNY', 100)
-  const now = new Date()
-  const dayStart = startOfUtc8Day(now)
-  const monthStart = startOfUtc8Month(now)
+  // quotaErrorResponse 已排除非 ok 状态
+  const remainingToday = quotaState.status === 'ok' ? quotaState.quota.remainingToday : 0
 
-  // 2. 当日（UTC+8）调用次数
-  const { count, error: countError } = await supabase
-    .from('ai_usage')
-    .select('id', { count: 'exact', head: true })
-    .eq('user_id', userId)
-    .gte('created_at', dayStart)
-
-  if (countError) {
-    console.error('读取当日用量失败：', countError.message)
-    return errorResponse('upstream_error', '用量校验失败，请稍后重试', 500)
-  }
-
-  const usedToday = count ?? 0
-  const remainingToday = Math.max(0, dailyLimit - usedToday)
-
-  if (usedToday >= dailyLimit) {
-    return errorResponse(
-      'limit_exceeded',
-      `今日 AI 批改次数已用完（每日 ${dailyLimit} 次）`,
-      429,
-      remainingToday,
-    )
-  }
-
-  // 3. 本月（UTC+8）全站累计成本
-  const { data: costRows, error: costError } = await supabase
-    .from('ai_usage')
-    .select('cost_cny')
-    .gte('created_at', monthStart)
-    .returns<UsageCostRow[]>()
-
-  if (costError) {
-    console.error('读取本月成本失败：', costError.message)
-    return errorResponse('upstream_error', '预算校验失败，请稍后重试', 500)
-  }
-
-  const monthCost = (costRows ?? []).reduce(
-    (sum, row) => sum + Number(row.cost_cny ?? 0),
-    0,
-  )
-
-  if (monthCost >= monthlyBudget) {
-    return errorResponse(
-      'budget_exceeded',
-      '本月 AI 批改预算已用完，请下月再试或联系管理员',
-      429,
-      remainingToday,
-    )
-  }
-
-  // 4. 请求体校验
+  // 3. 请求体校验
   let body: unknown = null
   try {
     body = await req.json()
@@ -447,7 +231,7 @@ Deno.serve(async (req: Request) => {
     )
   }
 
-  // 5. 口语：校验输入 → 建 pending 记录 → 调 DeepSeek → 落库
+  // 4. 口语：校验输入 → 建 pending 记录 → 调 DeepSeek → 落库
   if (kind === 'speaking') {
     const topicId = typeof request.topicId === 'string' ? request.topicId.trim() : ''
     const transcript = typeof request.transcript === 'string' ? request.transcript : ''
@@ -492,15 +276,18 @@ Deno.serve(async (req: Request) => {
       if (error) console.error(`${reason}，标记口语提交失败状态出错：`, error.message)
     }
 
-    const raw = await callDeepSeek(
+    const outcome = await callDeepSeek(
       SPEAKING_SYSTEM_PROMPT,
       buildSpeakingUserPrompt({ topicId, transcript, durationSec }),
       1200,
+      DEEPSEEK_TIMEOUT_MS,
     )
+    const raw = outcome.ok ? outcome.result : null
     const parsed = raw ? parseSpeakingFeedback(parseJsonObject(raw.content)) : null
 
     if (!raw || !parsed) {
       if (raw) console.error('DeepSeek 返回内容不符合 SpeakingFeedback 结构')
+      else if (!outcome.ok) console.error(`DeepSeek 口语批改失败（${outcome.reason}）`)
       await markFailed('口语批改失败')
       return errorResponse('upstream_error', 'AI 批改失败，请稍后重试', 502, remainingToday)
     }
@@ -517,19 +304,19 @@ Deno.serve(async (req: Request) => {
       .eq('id', submissionId)
       .eq('user_id', userId)
 
-    const { error: speakUsageError } = await supabase.from('ai_usage').insert({
-      user_id: userId,
+    const usageError = await recordAiUsage(supabase, {
+      userId,
       kind: 'speaking',
-      tokens_in: raw.tokensIn,
-      tokens_out: raw.tokensOut,
-      cost_cny: costCny,
+      tokensIn: raw.tokensIn,
+      tokensOut: raw.tokensOut,
+      costCny,
       model: raw.model,
     })
 
-    if (speakReportError || speakUsageError) {
+    if (speakReportError || usageError) {
       console.error(
         '口语批改结果落库失败：',
-        speakReportError?.message ?? speakUsageError?.message ?? 'unknown',
+        speakReportError?.message ?? usageError ?? 'unknown',
       )
       await markFailed('口语批改结果落库失败')
       return errorResponse(
@@ -585,15 +372,18 @@ Deno.serve(async (req: Request) => {
     return errorResponse('upstream_error', '提交保存失败，请稍后重试', 500, remainingToday)
   }
 
-  const raw = await callDeepSeek(
+  const outcome = await callDeepSeek(
     WRITING_SYSTEM_PROMPT,
     buildWritingUserPrompt({ task, promptId, content, wordCount }),
     2000,
+    DEEPSEEK_TIMEOUT_MS,
   )
+  const raw = outcome.ok ? outcome.result : null
   const report = raw ? parseBandReport(parseJsonObject(raw.content)) : null
 
   if (!raw || !report) {
     if (raw) console.error('DeepSeek 返回内容不符合 BandReport 结构')
+    else if (!outcome.ok) console.error(`DeepSeek 写作批改失败（${outcome.reason}）`)
     const { error: failError } = await supabase
       .from('writing_submissions')
       .update({ status: 'failed' })
@@ -612,19 +402,19 @@ Deno.serve(async (req: Request) => {
     .eq('id', submissionId)
     .eq('user_id', userId)
 
-  const { error: usageError } = await supabase.from('ai_usage').insert({
-    user_id: userId,
+  const usageError = await recordAiUsage(supabase, {
+    userId,
     kind: 'writing',
-    tokens_in: raw.tokensIn,
-    tokens_out: raw.tokensOut,
-    cost_cny: costCny,
+    tokensIn: raw.tokensIn,
+    tokensOut: raw.tokensOut,
+    costCny,
     model: raw.model,
   })
 
   if (reportError || usageError) {
     console.error(
       '写作批改结果落库失败：',
-      reportError?.message ?? usageError?.message ?? 'unknown',
+      reportError?.message ?? usageError ?? 'unknown',
     )
     await supabase
       .from('writing_submissions')

@@ -1,4 +1,5 @@
 import type { StudyGoal } from '../types'
+import { AI_DAILY_LIMIT } from '../lib/api'
 import { mapStudyGoalRow, type StudyGoalRow } from '../lib/mappers'
 import { supabase } from '../lib/supabase'
 
@@ -52,4 +53,34 @@ export async function saveStudyGoal(goal: StudyGoalInput): Promise<StudyGoal> {
   }
 
   return mapStudyGoalRow(data)
+}
+
+const UTC8_OFFSET_MS = 8 * 60 * 60 * 1000
+
+/** 以 UTC+8 为自然日边界，与 Edge Function 的每日额度口径一致。 */
+const startOfUtc8Day = (now: Date): string => {
+  const shifted = new Date(now.getTime() + UTC8_OFFSET_MS)
+  shifted.setUTCHours(0, 0, 0, 0)
+  return new Date(shifted.getTime() - UTC8_OFFSET_MS).toISOString()
+}
+
+export interface AiQuotaSnapshot {
+  remainingToday: number
+}
+
+/** 只读查询本人今日已用的 AI 次数；写用量由 Edge Function 负责。 */
+export async function fetchAiQuota(userId: string): Promise<AiQuotaSnapshot> {
+  const { count, error } = await supabase
+    .from('ai_usage')
+    .select('id', { count: 'exact', head: true })
+    .eq('user_id', userId)
+    .gte('created_at', startOfUtc8Day(new Date()))
+
+  if (error) {
+    console.error('加载今日 AI 额度失败：', error.message)
+    throw new Error('加载今日 AI 额度失败，请稍后重试')
+  }
+
+  const used = count ?? 0
+  return { remainingToday: Math.max(0, AI_DAILY_LIMIT - used) }
 }

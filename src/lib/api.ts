@@ -3,8 +3,9 @@ import {
   FunctionsHttpError,
   FunctionsRelayError,
 } from '@supabase/supabase-js'
-import type { BandReport, SpeakingFeedback } from '../types'
+import type { BandReport, PlanBlueprint, SpeakingFeedback } from '../types'
 import { isBandReport } from './bandReport'
+import { isPlanBlueprint } from './planBlueprint'
 import { isSpeakingFeedback } from './speakingFeedback'
 import { supabase } from './supabase'
 
@@ -16,10 +17,15 @@ export type AiErrorCode =
   | 'invalid_input'
   | 'network_error'
 
+// 必须与 Edge Function 的 DAILY_LIMIT 保持一致；三处 AI 功能共用这一个池子。
+export const AI_DAILY_LIMIT = 5
+export const AI_DAILY_LIMIT_MESSAGE = `今日 ${AI_DAILY_LIMIT} 次 AI 已用完（计划与批改共用），明天 00:00 重置`
+export const AI_BUDGET_MESSAGE = '本月全站 AI 预算已用完，请联系管理员'
+
 export const AI_ERROR_MESSAGES: Record<AiErrorCode, string> = {
   unauthorized: '请先登录后再使用 AI 批改',
-  limit_exceeded: '今日批改次数已用完，明天再来吧',
-  budget_exceeded: '本月 AI 批改预算已用完，请下月再试',
+  limit_exceeded: AI_DAILY_LIMIT_MESSAGE,
+  budget_exceeded: AI_BUDGET_MESSAGE,
   upstream_error: 'AI 批改服务暂时不可用，请稍后重试',
   invalid_input: '提交内容有误，请检查后重试',
   network_error: '网络异常或请求超时，请检查网络后重试',
@@ -41,6 +47,7 @@ export const USER_ERROR_MESSAGES = {
   loadGoal: '加载备考目标失败，请稍后重试',
   saveGoal: '保存备考目标失败，请稍后重试',
   recentAttempt: '加载练习记录失败，请稍后重试',
+  loadQuota: '加载今日 AI 额度失败，请稍后重试',
   adminLoad: '加载题库列表失败，请稍后重试',
   adminOverview: '加载用户与用量失败，请稍后重试',
   adminImport: '导入失败，请稍后重试',
@@ -297,5 +304,122 @@ export const correctWriting = async (
   } catch (cause) {
     console.error('调用写作批改失败：', cause)
     return toFailure('network_error')
+  }
+}
+
+/** 客户端兜底超时；服务端会在 15 秒时主动中断上游请求，这里多留 5 秒等错误返回。 */
+export const PLAN_REQUEST_TIMEOUT_MS = 20_000
+export const PLAN_TIMEOUT_MESSAGE = '生成超时，可重试'
+export const PLAN_FAILURE_MESSAGE = '生成失败，请稍后重试'
+export const PLAN_UNAUTHORIZED_MESSAGE = '请先登录后再生成备考蓝图'
+
+export type GenerateBlueprintResult =
+  | {
+      ok: true
+      blueprint: PlanBlueprint
+      remainingToday: number
+    }
+  | AiFailure
+
+const planFailureFromServerError = (serverError: ServerError): AiFailure => {
+  if (serverError.message) {
+    console.warn(`备考蓝图返回 ${serverError.error}：${serverError.message}`)
+  }
+  if (serverError.error === 'upstream_error') {
+    return toFailure('upstream_error', serverError.remainingToday, PLAN_FAILURE_MESSAGE)
+  }
+  if (serverError.error === 'invalid_input') {
+    return toFailure(
+      'invalid_input',
+      serverError.remainingToday,
+      serverError.message || PLAN_FAILURE_MESSAGE,
+    )
+  }
+  if (serverError.error === 'unauthorized') {
+    return toFailure('unauthorized', serverError.remainingToday, PLAN_UNAUTHORIZED_MESSAGE)
+  }
+  return toFailure(serverError.error, serverError.remainingToday)
+}
+
+const mapPlanHttpError = async (error: FunctionsHttpError): Promise<AiFailure> => {
+  const response = error.context as Response | null
+  let serverError: ServerError | null = null
+
+  if (response) {
+    try {
+      const payload: unknown = await response.clone().json()
+      serverError = parseServerError(payload)
+    } catch {
+      serverError = null
+    }
+  }
+
+  if (serverError) {
+    if (response?.status === 504 && serverError.error === 'upstream_error') {
+      return toFailure('upstream_error', serverError.remainingToday, PLAN_TIMEOUT_MESSAGE)
+    }
+    return planFailureFromServerError(serverError)
+  }
+  if (response?.status === 401) {
+    return toFailure('unauthorized', undefined, PLAN_UNAUTHORIZED_MESSAGE)
+  }
+  if (response?.status === 504) {
+    return toFailure('upstream_error', undefined, PLAN_TIMEOUT_MESSAGE)
+  }
+  return toFailure('upstream_error', undefined, PLAN_FAILURE_MESSAGE)
+}
+
+const isAbortError = (value: unknown): boolean =>
+  value instanceof Error && (value.name === 'AbortError' || value.name === 'TimeoutError')
+
+const mapPlanInvokeError = async (error: unknown): Promise<AiFailure> => {
+  if (error instanceof FunctionsHttpError) return mapPlanHttpError(error)
+  if (error instanceof FunctionsFetchError) {
+    if (isAbortError(error.context) || isAbortError(error)) {
+      return toFailure('network_error', undefined, PLAN_TIMEOUT_MESSAGE)
+    }
+    return toFailure('network_error')
+  }
+  if (error instanceof FunctionsRelayError) {
+    return toFailure('network_error')
+  }
+  console.error('调用备考蓝图失败：', error)
+  return toFailure('upstream_error', undefined, PLAN_FAILURE_MESSAGE)
+}
+
+const parseBlueprintSuccess = (value: unknown): GenerateBlueprintResult => {
+  if (!isRecord(value) || value.ok !== true) {
+    const serverError = parseServerError(value)
+    if (serverError) return planFailureFromServerError(serverError)
+    return toFailure('upstream_error', undefined, PLAN_FAILURE_MESSAGE)
+  }
+
+  if (!isPlanBlueprint(value.blueprint)) {
+    return toFailure('upstream_error', undefined, '服务返回了无法识别的备考蓝图，请稍后重试')
+  }
+
+  return {
+    ok: true,
+    blueprint: value.blueprint,
+    remainingToday: isFiniteNumber(value.remainingToday) ? value.remainingToday : 0,
+  }
+}
+
+/** 生成备考蓝图预览：成功会扣 1 次共用额度，失败与超时都不扣次。 */
+export const generateBlueprint = async (): Promise<GenerateBlueprintResult> => {
+  try {
+    const { data, error } = await supabase.functions.invoke<unknown>('ai-plan', {
+      body: { action: 'blueprint' },
+      timeout: PLAN_REQUEST_TIMEOUT_MS,
+    })
+
+    if (error) return await mapPlanInvokeError(error)
+    return parseBlueprintSuccess(data)
+  } catch (cause) {
+    console.error('调用备考蓝图失败：', cause)
+    if (isAbortError(cause)) {
+      return toFailure('network_error', undefined, PLAN_TIMEOUT_MESSAGE)
+    }
+    return toFailure('network_error', undefined, PLAN_FAILURE_MESSAGE)
   }
 }

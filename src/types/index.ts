@@ -163,6 +163,24 @@ export interface StudyGoal {
   updatedAt: string
 }
 
+export interface PlanBlueprintStage {
+  name: string
+  goal: string
+  focus: string[]
+  weeks: number
+}
+
+export interface PlanBlueprintWeek {
+  week: number
+  theme: string
+}
+
+export interface PlanBlueprint {
+  stages: PlanBlueprintStage[]
+  weeks: PlanBlueprintWeek[]
+  totalWeeks: number
+}
+
 export interface ImportRow {
   id: string
   subject: SubjectId

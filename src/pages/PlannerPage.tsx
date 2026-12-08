@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type FormEvent } from 'react'
+import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { Link } from 'react-router-dom'
 import {
   AlertCircle,
@@ -7,14 +7,20 @@ import {
   Clock3,
   Compass,
   RefreshCw,
+  Sparkles,
   Target,
 } from 'lucide-react'
-import type { StudyGoal, SubjectId } from '../types'
+import type { PlanBlueprint, StudyGoal, SubjectId } from '../types'
 import { useAuth } from '../context/AuthContext'
 import { fetchRecentAttempts, type AttemptHistoryItem } from '../data/attempts'
-import { fetchStudyGoal, saveStudyGoal } from '../data/planner'
+import { fetchAiQuota, fetchStudyGoal, saveStudyGoal } from '../data/planner'
 import { subjectMap, subjects } from '../data/subjects'
-import { toUserMessage } from '../lib/api'
+import {
+  AI_DAILY_LIMIT,
+  AI_ERROR_MESSAGES,
+  generateBlueprint,
+  toUserMessage,
+} from '../lib/api'
 import { formatBand, formatDate, formatPercent, relativeDay } from '../lib/format'
 import { cn } from '../lib/cn'
 import { PageHeader } from '../components/layout/PageHeader'
@@ -155,6 +161,14 @@ export function PlannerPage() {
   const [saving, setSaving] = useState(false)
   const [saved, setSaved] = useState(false)
 
+  const [remainingToday, setRemainingToday] = useState<number | null>(null)
+  const [quotaError, setQuotaError] = useState('')
+  const [quotaVersion, setQuotaVersion] = useState(0)
+  const [preview, setPreview] = useState<PlanBlueprint | null>(null)
+  const [generating, setGenerating] = useState(false)
+  const [generateError, setGenerateError] = useState('')
+  const generatingRef = useRef(false)
+
   const todayISO = useMemo(() => toLocalISODate(new Date()), [])
   const formDaysUntil = form.examDate ? daysUntil(form.examDate) : null
   const showLightPlanHint =
@@ -234,6 +248,43 @@ export function PlannerPage() {
     }
   }, [user, attemptVersion])
 
+  useEffect(() => {
+    if (!user) {
+      setRemainingToday(null)
+      setQuotaError('')
+      return
+    }
+
+    let active = true
+    setQuotaError('')
+
+    void fetchAiQuota(user.id)
+      .then((snapshot) => {
+        if (active) setRemainingToday(snapshot.remainingToday)
+      })
+      .catch((cause: unknown) => {
+        console.error('加载今日 AI 额度失败：', cause)
+        if (!active) return
+        setRemainingToday(null)
+        setQuotaError(toUserMessage(cause, 'loadQuota'))
+      })
+
+    return () => {
+      active = false
+    }
+  }, [user, quotaVersion])
+
+  const stageRanges = useMemo(() => {
+    if (!preview) return []
+    let nextStart = 1
+    return preview.stages.map((stage) => {
+      const start = nextStart
+      const end = start + stage.weeks - 1
+      nextStart = end + 1
+      return { stage, start, end }
+    })
+  }, [preview])
+
   const refresh = () => setVersion((value) => value + 1)
 
   const retryAttempts = () => setAttemptVersion((value) => value + 1)
@@ -251,6 +302,30 @@ export function PlannerPage() {
         : [...prev.weakSubjects, subject],
     }))
     setSaved(false)
+  }
+
+  const handleGenerate = async () => {
+    if (!goal || generatingRef.current) return
+
+    generatingRef.current = true
+    setGenerating(true)
+    setGenerateError('')
+
+    try {
+      const result = await generateBlueprint()
+      if (result.ok) {
+        setPreview(result.blueprint)
+        setRemainingToday(result.remainingToday)
+      } else {
+        setGenerateError(result.message)
+        if (result.remainingToday !== undefined) {
+          setRemainingToday(result.remainingToday)
+        }
+      }
+    } finally {
+      generatingRef.current = false
+      setGenerating(false)
+    }
   }
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
@@ -281,6 +356,8 @@ export function PlannerPage() {
       setGoal(savedGoal)
       setForm(formFromGoal(savedGoal))
       setSaved(true)
+      setPreview(null)
+      setGenerateError('')
     } catch (cause) {
       setSaveError(toUserMessage(cause, 'saveGoal'))
     } finally {
@@ -398,6 +475,118 @@ export function PlannerPage() {
                       </dd>
                     </div>
                   </dl>
+                </Card>
+              )}
+
+              {goal && (
+                <Card className="p-5">
+                  <div className="flex flex-wrap items-start justify-between gap-2">
+                    <div>
+                      <h2 className="flex items-center gap-2 text-base font-semibold text-ink">
+                        <Sparkles size={16} className="text-ink-muted" />
+                        备考蓝图
+                      </h2>
+                      <p className="mt-0.5 text-xs text-ink-muted">
+                        先生成阶段划分与每周主题的预览，确认后再按周细化。
+                      </p>
+                    </div>
+                    {preview && <Badge tone="brand">预览未保存</Badge>}
+                  </div>
+
+                  <div className="mt-4 flex flex-wrap items-center gap-3">
+                    <Button
+                      type="button"
+                      onClick={handleGenerate}
+                      disabled={generating || remainingToday === 0}
+                    >
+                      <Sparkles size={16} className={cn(generating && 'animate-pulse')} />
+                      {generating ? '生成中…' : preview ? '重新生成蓝图' : '生成备考蓝图'}
+                    </Button>
+                    <span className="text-xs text-ink-muted">
+                      今日 AI 剩余 {remainingToday ?? '—'}/{AI_DAILY_LIMIT} 次（计划与批改共用）
+                    </span>
+                  </div>
+
+                  {remainingToday === 0 && (
+                    <p className="mt-2 text-xs text-rose-600">{AI_ERROR_MESSAGES.limit_exceeded}</p>
+                  )}
+
+                  {quotaError && (
+                    <p className="mt-2 flex flex-wrap items-center gap-2 text-xs text-rose-600">
+                      <span>{quotaError}</span>
+                      <button
+                        type="button"
+                        className="underline underline-offset-2 hover:text-rose-700"
+                        onClick={() => setQuotaVersion((value) => value + 1)}
+                      >
+                        重试
+                      </button>
+                    </p>
+                  )}
+
+                  {generateError && (
+                    <div
+                      role="alert"
+                      className="mt-3 flex items-start gap-2 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2.5 text-sm text-rose-700"
+                    >
+                      <AlertCircle size={16} className="mt-0.5 shrink-0" />
+                      <span>{generateError}</span>
+                    </div>
+                  )}
+
+                  {generating ? (
+                    <p className="mt-4 rounded-2xl border border-dashed border-line px-4 py-6 text-center text-sm text-ink-muted">
+                      正在生成备考蓝图，大约需要十几秒…
+                    </p>
+                  ) : preview ? (
+                    <div className="mt-4 space-y-4">
+                      <p className="rounded-xl bg-slate-50 px-3 py-2 text-xs leading-relaxed text-ink-muted">
+                        预览不会保存，刷新后消失；重新生成会再消耗 1 次额度。共 {preview.totalWeeks}{' '}
+                        周。
+                      </p>
+
+                      <div className="grid gap-2 sm:grid-cols-2">
+                        {stageRanges.map(({ stage, start, end }) => (
+                          <div
+                            key={`${start}-${stage.name}`}
+                            className="rounded-xl border border-line bg-slate-50/60 px-3 py-2.5"
+                          >
+                            <p className="text-[11px] text-ink-muted">
+                              第 {start}–{end} 周
+                            </p>
+                            <p className="mt-0.5 text-sm font-semibold text-ink">{stage.name}</p>
+                            <p className="mt-1 text-xs leading-relaxed text-ink-soft">
+                              {stage.goal}
+                            </p>
+                            <p className="mt-1 text-[11px] text-ink-muted">
+                              重点：{stage.focus.join('、')}
+                            </p>
+                          </div>
+                        ))}
+                      </div>
+
+                      <div>
+                        <p className="text-xs font-medium text-ink-soft">每周主题</p>
+                        <ol className="mt-2 space-y-1.5">
+                          {preview.weeks.map((week) => (
+                            <li
+                              key={week.week}
+                              className="flex items-start gap-2 rounded-lg bg-slate-50 px-3 py-2 text-xs text-ink-soft"
+                            >
+                              <span className="shrink-0 font-medium tabular text-ink">
+                                第 {week.week} 周
+                              </span>
+                              <span className="min-w-0">{week.theme}</span>
+                            </li>
+                          ))}
+                        </ol>
+                      </div>
+                    </div>
+                  ) : (
+                    <p className="mt-4 rounded-2xl border border-dashed border-line px-4 py-6 text-center text-sm leading-relaxed text-ink-muted">
+                      还没有蓝图预览。点击上方按钮生成，预览只存在于当前页面，不会保存。
+                    </p>
+                  )}
                 </Card>
               )}
 
