@@ -49,10 +49,14 @@ export const WEEK_SYSTEM_PROMPT = `你是雅思备考规划师。用户已确认
    绝对不要输出日期、月份或星期文本。
 3. type 只能是 dictation / listening / reading / writing / speaking / review 之一。
 4. durationMinutes 为正整数（分钟）。同一天所有任务的时长之和不得超过用户的每日可用时长。
+   单条任务时长要合理：把每日可用时长拆成 2–3 条，单条一般不超过每日可用时长的三分之一，
+   避免靠后任务被裁剪后当天又只剩 1 条。
 5. setId 只能取用户给出的题集目录里的 ID，且题集科目必须与 type 一致；
    type 为 dictation 或 review 时 setId 必须为 null；没有合适题集时也必须为 null。
 6. title 为 30 字以内的简体中文，具体到可执行的动作。
-7. 任务数量按可用天数安排，每天 1–3 条，不要排到可用天范围之外。`
+7. 每个可安排日生成 2–3 条任务；只有当日可用时长不足 30 分钟时才允许 1 条；不要排到可用天范围之外。
+8. 每天至少要覆盖 1 个输入型科目（dictation / listening / reading）和 1 个输出型科目（writing / speaking）；
+   薄弱项所在的科目每周至少安排 3 次。`
 
 export interface WeekPromptInput {
   weekNo: number
