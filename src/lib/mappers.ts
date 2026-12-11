@@ -2,6 +2,7 @@ import type {
   AttemptRecord,
   BandReport,
   Difficulty,
+  Material,
   Question,
   QuestionOption,
   QuestionSet,
@@ -14,6 +15,7 @@ import type {
 } from '../types'
 import { subjects } from '../data/subjects'
 import { isBandReport } from './bandReport'
+import { isMaterialType } from './materialImport'
 import { isSpeakingFeedback } from './speakingFeedback'
 
 export interface QuestionRow {
@@ -419,5 +421,35 @@ export function mapSpeakingTopicRow(row: QuestionSetRow): SpeakingTopic {
     prepSec: timing.prepSec,
     speakSec: timing.speakSec,
     feedback: emptyFeedback(),
+  }
+}
+
+export interface MaterialRow {
+  id: string
+  user_id: string
+  type: string
+  title: string
+  tags: string[] | null
+  char_count: number
+  created_at: string
+  updated_at: string
+}
+
+/** 只认类型合法、字段完整的行；RLS 之外的数据层二次校验在调用处。 */
+export function mapMaterialRow(row: MaterialRow): Material | null {
+  if (!isMaterialType(row.type)) return null
+  if (typeof row.title !== 'string' || typeof row.char_count !== 'number') return null
+
+  return {
+    id: row.id,
+    userId: row.user_id,
+    type: row.type,
+    title: row.title,
+    tags: Array.isArray(row.tags)
+      ? row.tags.filter((tag): tag is string => typeof tag === 'string')
+      : [],
+    charCount: row.char_count,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
   }
 }

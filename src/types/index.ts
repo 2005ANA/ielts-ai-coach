@@ -233,3 +233,57 @@ export interface ImportRow {
   difficulty: Difficulty
   status: 'ready' | 'draft'
 }
+
+export type MaterialType = 'guide' | 'essay' | 'topic' | 'vocab' | 'mistake'
+
+export interface Material {
+  id: string
+  userId: string
+  type: MaterialType
+  title: string
+  tags: string[]
+  charCount: number
+  createdAt: string
+  updatedAt: string
+}
+
+/** 表单原始输入：类型未选时为空字符串，标签为逗号分隔的自由文本。 */
+export interface MaterialImportInput {
+  type: MaterialType | ''
+  title: string
+  tags: string
+  content: string
+}
+
+/** 导入管线产出的规范化草稿，粘贴 / txt / md / 词表 CSV 共用。 */
+export interface MaterialDraft {
+  type: MaterialType
+  title: string
+  tags: string[]
+  content: string
+  charCount: number
+  contentHash: string
+}
+
+export type MaterialImportErrorCode =
+  | 'unauthorized'
+  | 'invalid_input'
+  | 'duplicate'
+  | 'limit_exceeded'
+  | 'network_error'
+  | 'unknown'
+
+export interface MaterialImportFailure {
+  ok: false
+  error: MaterialImportErrorCode
+  reason: string | null
+  message: string
+}
+
+export type MaterialDraftResult =
+  | { ok: true; draft: MaterialDraft }
+  | MaterialImportFailure
+
+export type MaterialImportResult =
+  | { ok: true; material: Material; sameTitle: boolean }
+  | MaterialImportFailure

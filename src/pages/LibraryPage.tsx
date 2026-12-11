@@ -1,0 +1,551 @@
+import { useEffect, useRef, useState, type FormEvent } from 'react'
+import {
+  AlertCircle,
+  BookOpen,
+  CheckCircle2,
+  ClipboardPaste,
+  FileText,
+  FileType,
+  Plus,
+  RefreshCw,
+  Sheet,
+  Tag,
+} from 'lucide-react'
+import type { Material, MaterialImportFailure, MaterialType } from '../types'
+import { useAuth } from '../context/AuthContext'
+import { fetchMaterials, importMaterial } from '../data/materials'
+import { toUserMessage } from '../lib/api'
+import { cn } from '../lib/cn'
+import { formatDate } from '../lib/format'
+import {
+  buildMaterialDraft,
+  countMaterialChars,
+  MATERIAL_MAX_CHARS,
+  MATERIAL_MAX_TITLE_CHARS,
+  MATERIAL_TYPE_LABELS,
+  MATERIAL_TYPES,
+  normalizeMaterialText,
+} from '../lib/materialImport'
+import { PageHeader } from '../components/layout/PageHeader'
+import { Badge } from '../components/ui/Badge'
+import { Button } from '../components/ui/Button'
+import { Card } from '../components/ui/Card'
+import { EmptyState } from '../components/ui/EmptyState'
+
+interface MaterialFormState {
+  type: MaterialType | ''
+  title: string
+  tags: string
+  content: string
+}
+
+type FieldErrors = Partial<Record<'type' | 'title' | 'content', string>>
+
+const emptyForm = (): MaterialFormState => ({
+  type: '',
+  title: '',
+  tags: '',
+  content: '',
+})
+
+const IMPORT_METHODS = [
+  {
+    id: 'paste',
+    label: '粘贴文本',
+    description: '直接粘贴笔记、攻略或范文',
+    icon: ClipboardPaste,
+    available: true,
+  },
+  {
+    id: 'txt',
+    label: 'txt 文件',
+    description: '纯文本文件，自动校验 UTF-8',
+    icon: FileText,
+    available: false,
+  },
+  {
+    id: 'md',
+    label: 'md 文件',
+    description: 'Markdown 笔记，提取纯文本',
+    icon: FileType,
+    available: false,
+  },
+  {
+    id: 'csv',
+    label: '词表 CSV',
+    description: '按表头导入词汇，整份校验后入库',
+    icon: Sheet,
+    available: false,
+  },
+] as const
+
+const failureField = (reason: string | null): keyof FieldErrors | null => {
+  if (reason === 'invalid_type') return 'type'
+  if (reason === 'invalid_title' || reason === 'title_too_long') return 'title'
+  if (
+    reason === 'empty_content' ||
+    reason === 'content_too_long' ||
+    reason === 'not_utf8' ||
+    reason === 'duplicate_content'
+  ) {
+    return 'content'
+  }
+  return null
+}
+
+const fieldClass = (invalid: boolean) =>
+  cn(
+    'w-full rounded-xl border bg-slate-50/70 px-3 text-base text-ink placeholder:text-ink-muted focus:bg-white focus:outline-none',
+    invalid ? 'border-rose-300 focus:border-rose-400' : 'border-line focus:border-brand',
+  )
+
+interface Notice {
+  tone: 'success' | 'warn'
+  text: string
+}
+
+export function LibraryPage() {
+  const { user } = useAuth()
+
+  const [materials, setMaterials] = useState<Material[]>([])
+  const [loading, setLoading] = useState(true)
+  const [loadError, setLoadError] = useState('')
+  const [version, setVersion] = useState(0)
+
+  const [formOpen, setFormOpen] = useState(false)
+  const [form, setForm] = useState<MaterialFormState>(emptyForm)
+  const [errors, setErrors] = useState<FieldErrors>({})
+  const [submitting, setSubmitting] = useState(false)
+  const [submitError, setSubmitError] = useState('')
+  const [notice, setNotice] = useState<Notice | null>(null)
+  const submittingRef = useRef(false)
+
+  useEffect(() => {
+    if (!user) {
+      setLoading(false)
+      return
+    }
+
+    let active = true
+    setLoading(true)
+    setLoadError('')
+
+    void fetchMaterials(user.id)
+      .then((items) => {
+        if (active) setMaterials(items)
+      })
+      .catch((cause: unknown) => {
+        console.error('加载资料库失败：', cause)
+        if (!active) return
+        setLoadError(toUserMessage(cause, 'loadMaterials'))
+      })
+      .finally(() => {
+        if (active) setLoading(false)
+      })
+
+    return () => {
+      active = false
+    }
+  }, [user, version])
+
+  const updateForm = (patch: Partial<MaterialFormState>) => {
+    setForm((prev) => ({ ...prev, ...patch }))
+    setNotice(null)
+  }
+
+  const openForm = () => {
+    setFormOpen(true)
+    setErrors({})
+    setSubmitError('')
+    setNotice(null)
+  }
+
+  const closeForm = () => {
+    if (submitting) return
+    setFormOpen(false)
+    setForm(emptyForm())
+    setErrors({})
+    setSubmitError('')
+  }
+
+  const applyFailure = (failure: MaterialImportFailure) => {
+    const field = failureField(failure.reason)
+    if (field) {
+      setErrors({ [field]: failure.message })
+    } else {
+      setSubmitError(failure.message)
+    }
+  }
+
+  const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault()
+    if (submittingRef.current) return
+
+    const userId = user?.id
+    if (!userId) {
+      setSubmitError('登录状态已失效，请重新登录后再导入')
+      return
+    }
+
+    setErrors({})
+    setSubmitError('')
+    setNotice(null)
+
+    submittingRef.current = true
+    setSubmitting(true)
+
+    try {
+      const prepared = await buildMaterialDraft(form)
+      if (!prepared.ok) {
+        applyFailure(prepared)
+        return
+      }
+
+      const result = await importMaterial(userId, prepared.draft)
+      if (!result.ok) {
+        applyFailure(result)
+        return
+      }
+
+      setMaterials((prev) => {
+        const rest = prev.filter((item) => item.id !== result.material.id)
+        return [result.material, ...rest]
+      })
+      setForm(emptyForm())
+      setErrors({})
+      setSubmitError('')
+      setFormOpen(false)
+      setNotice({
+        tone: result.sameTitle ? 'warn' : 'success',
+        text: result.sameTitle
+          ? `已存在同名资料「${result.material.title}」，本次已并存保存`
+          : `资料「${result.material.title}」已导入`,
+      })
+    } finally {
+      submittingRef.current = false
+      setSubmitting(false)
+    }
+  }
+
+  const contentCharCount = countMaterialChars(normalizeMaterialText(form.content))
+  const hasMaterials = materials.length > 0
+
+  return (
+    <div>
+      <PageHeader
+        eyebrow="Study Library"
+        title="资料库"
+        description="把方法攻略、范文、话题素材、词表与错题笔记集中到这里。四种导入方式共用同一条管线，本期先开放粘贴文本。"
+        actions={
+          hasMaterials && !formOpen ? (
+            <Button size="sm" onClick={openForm}>
+              <Plus size={15} />
+              导入新资料
+            </Button>
+          ) : undefined
+        }
+      />
+
+      {loadError && (
+        <div
+          role="alert"
+          className="mb-5 flex flex-wrap items-center gap-3 rounded-xl border border-rose-100 bg-rose-50/60 px-4 py-2.5 text-sm text-ink-soft"
+        >
+          <AlertCircle size={16} className="shrink-0 text-rose-500" />
+          <span className="min-w-0 flex-1">{loadError}</span>
+          <Button variant="secondary" size="sm" onClick={() => setVersion((value) => value + 1)}>
+            <RefreshCw size={14} />
+            重试
+          </Button>
+        </div>
+      )}
+
+      {notice && (
+        <div
+          role="status"
+          className={cn(
+            'mb-5 flex items-start gap-2 rounded-xl border px-4 py-2.5 text-sm',
+            notice.tone === 'success'
+              ? 'border-emerald-100 bg-emerald-50/60 text-emerald-700'
+              : 'border-amber-100 bg-amber-50/60 text-amber-800',
+          )}
+        >
+          <CheckCircle2 size={16} className="mt-0.5 shrink-0" />
+          <span>{notice.text}</span>
+        </div>
+      )}
+
+      {loading ? (
+        <Card className="flex min-h-40 flex-col items-center justify-center gap-3 p-8 text-center">
+          <span className="h-8 w-8 animate-spin rounded-full border-2 border-slate-200 border-t-brand" />
+          <p className="text-sm text-ink-muted">正在读取资料库…</p>
+        </Card>
+      ) : loadError ? null : (
+        <>
+          {!hasMaterials && !formOpen && (
+            <>
+              <EmptyState
+                icon={<BookOpen size={22} />}
+                title="资料库还是空的"
+                description="导入第一份资料，后续生成备考计划时会优先参考你的方法攻略与错题笔记。"
+                action={
+                  <Button onClick={openForm}>
+                    <ClipboardPaste size={16} />
+                    粘贴文本
+                  </Button>
+                }
+              />
+              <div className="mt-4 grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
+                {IMPORT_METHODS.map((method) => {
+                  const Icon = method.icon
+                  return (
+                    <div
+                      key={method.id}
+                      className="rounded-2xl border border-line bg-white/70 px-3 py-3"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="flex items-center gap-1.5 text-sm font-medium text-ink">
+                          <Icon size={15} className="text-ink-muted" />
+                          {method.label}
+                        </span>
+                        {method.available ? (
+                          <Badge tone="brand">本期开放</Badge>
+                        ) : (
+                          <Badge tone="neutral">即将开放</Badge>
+                        )}
+                      </div>
+                      <p className="mt-1 text-xs leading-relaxed text-ink-muted">
+                        {method.description}
+                      </p>
+                    </div>
+                  )
+                })}
+              </div>
+            </>
+          )}
+
+          {formOpen && (
+            <Card className="p-5 md:p-6">
+              <div className="flex flex-wrap items-start justify-between gap-2">
+                <div>
+                  <h2 className="flex items-center gap-2 text-base font-semibold text-ink">
+                    <ClipboardPaste size={16} className="text-ink-muted" />
+                    粘贴文本导入
+                  </h2>
+                  <p className="mt-0.5 text-xs text-ink-muted">
+                    内容会先规范化再保存：去掉开头 BOM、统一换行、去掉首尾空白。
+                  </p>
+                </div>
+                <Button variant="ghost" size="sm" onClick={closeForm} disabled={submitting}>
+                  取消
+                </Button>
+              </div>
+
+              {submitError && (
+                <div
+                  role="alert"
+                  className="mt-4 flex items-start gap-2 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2.5 text-sm text-rose-700"
+                >
+                  <AlertCircle size={16} className="mt-0.5 shrink-0" />
+                  <span>{submitError}</span>
+                </div>
+              )}
+
+              <form className="mt-5 space-y-4" noValidate onSubmit={handleSubmit}>
+                <label className="block" htmlFor="library-content">
+                  <span className="mb-1.5 flex items-center gap-1.5 text-sm font-medium text-ink">
+                    正文
+                    <span className="text-xs font-normal text-ink-muted">
+                      必填，单份不超过 {MATERIAL_MAX_CHARS} 字
+                    </span>
+                  </span>
+                  <textarea
+                    id="library-content"
+                    rows={10}
+                    value={form.content}
+                    onChange={(event) => {
+                      updateForm({ content: event.target.value })
+                      setErrors((prev) => ({ ...prev, content: undefined }))
+                    }}
+                    disabled={submitting}
+                    placeholder="粘贴你的笔记、攻略、范文或话题素材…"
+                    aria-invalid={Boolean(errors.content)}
+                    aria-describedby={errors.content ? 'library-content-error' : undefined}
+                    className={cn(fieldClass(Boolean(errors.content)), 'min-h-48 py-2.5 leading-relaxed')}
+                  />
+                  <span className="mt-1 flex flex-wrap items-center justify-between gap-2 text-xs text-ink-muted">
+                    <span>支持 UTF-8 文本，带 BOM 也可以导入。</span>
+                    <span
+                      className={cn(
+                        'tabular',
+                        contentCharCount > MATERIAL_MAX_CHARS && 'text-rose-600',
+                      )}
+                    >
+                      当前 {contentCharCount} / {MATERIAL_MAX_CHARS} 字
+                    </span>
+                  </span>
+                  {errors.content && (
+                    <span id="library-content-error" className="mt-1.5 block text-xs text-rose-600">
+                      {errors.content}
+                    </span>
+                  )}
+                </label>
+
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <label className="block" htmlFor="library-title">
+                    <span className="mb-1.5 flex items-center gap-1.5 text-sm font-medium text-ink">
+                      标题
+                      <span className="text-xs font-normal text-ink-muted">
+                        选填，最多 {MATERIAL_MAX_TITLE_CHARS} 字
+                      </span>
+                    </span>
+                    <input
+                      id="library-title"
+                      type="text"
+                      value={form.title}
+                      onChange={(event) => {
+                        updateForm({ title: event.target.value })
+                        setErrors((prev) => ({ ...prev, title: undefined }))
+                      }}
+                      disabled={submitting}
+                      placeholder="留空时取正文首个非空行"
+                      aria-invalid={Boolean(errors.title)}
+                      aria-describedby={errors.title ? 'library-title-error' : undefined}
+                      className={cn(fieldClass(Boolean(errors.title)), 'h-11')}
+                    />
+                    {errors.title && (
+                      <span id="library-title-error" className="mt-1.5 block text-xs text-rose-600">
+                        {errors.title}
+                      </span>
+                    )}
+                  </label>
+
+                  <label className="block" htmlFor="library-tags">
+                    <span className="mb-1.5 flex items-center gap-1.5 text-sm font-medium text-ink">
+                      <Tag size={15} className="text-ink-muted" />
+                      标签
+                      <span className="text-xs font-normal text-ink-muted">选填</span>
+                    </span>
+                    <input
+                      id="library-tags"
+                      type="text"
+                      value={form.tags}
+                      onChange={(event) => updateForm({ tags: event.target.value })}
+                      disabled={submitting}
+                      placeholder="用逗号分隔，例如：听力、同义替换"
+                      className={cn(fieldClass(false), 'h-11')}
+                    />
+                    <span className="mt-1.5 block text-xs text-ink-muted">
+                      逗号、顿号或换行分隔，最多 20 个。
+                    </span>
+                  </label>
+                </div>
+
+                <fieldset>
+                  <legend className="mb-1.5 text-sm font-medium text-ink">
+                    资料类型 <span className="text-xs font-normal text-ink-muted">必选</span>
+                  </legend>
+                  <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+                    {MATERIAL_TYPES.map((type) => {
+                      const checked = form.type === type.id
+                      return (
+                        <label
+                          key={type.id}
+                          className={cn(
+                            'flex cursor-pointer items-start gap-2 rounded-xl border px-3 py-2.5 text-sm transition-colors',
+                            checked
+                              ? 'border-brand bg-brand-soft text-brand'
+                              : 'border-line bg-slate-50/70 text-ink-soft hover:border-slate-300',
+                            submitting && 'cursor-not-allowed opacity-70',
+                          )}
+                        >
+                          <input
+                            type="radio"
+                            name="material-type"
+                            value={type.id}
+                            checked={checked}
+                            onChange={() => {
+                              updateForm({ type: type.id })
+                              setErrors((prev) => ({ ...prev, type: undefined }))
+                            }}
+                            disabled={submitting}
+                            className="mt-1 h-4 w-4 accent-brand"
+                          />
+                          <span className="min-w-0">
+                            <span className="block font-medium">{type.label}</span>
+                            <span className="mt-0.5 block text-xs leading-relaxed text-ink-muted">
+                              {type.hint}
+                            </span>
+                          </span>
+                        </label>
+                      )
+                    })}
+                  </div>
+                  {errors.type && (
+                    <span className="mt-1.5 block text-xs text-rose-600">{errors.type}</span>
+                  )}
+                </fieldset>
+
+                <div className="flex flex-wrap items-center gap-3 pt-1">
+                  <Button type="submit" disabled={submitting}>
+                    {submitting ? '导入中…' : '导入资料'}
+                  </Button>
+                  <span className="text-xs text-ink-muted">
+                    {submitting ? '正在校验并写入，请稍候…' : '失败时已填写的内容会保留，修正后可直接重试。'}
+                  </span>
+                </div>
+              </form>
+            </Card>
+          )}
+
+          {hasMaterials && (
+            <div className={cn('space-y-3', formOpen && 'mt-5')}>
+              <div className="flex items-center justify-between gap-2">
+                <h2 className="text-base font-semibold text-ink">
+                  全部资料 <span className="text-sm font-normal text-ink-muted">共 {materials.length} 份</span>
+                </h2>
+                <span className="text-xs text-ink-muted">每人最多 100 份</span>
+              </div>
+
+              <ul className="space-y-2.5">
+                {materials.map((material) => (
+                  <li key={material.id}>
+                    <Card className="px-4 py-3">
+                      <div className="flex flex-wrap items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <Badge tone="brand">{MATERIAL_TYPE_LABELS[material.type]}</Badge>
+                            <p className="min-w-0 truncate text-sm font-medium text-ink">
+                              {material.title}
+                            </p>
+                          </div>
+                          {material.tags.length > 0 && (
+                            <div className="mt-1.5 flex flex-wrap gap-1.5">
+                              {material.tags.map((tag) => (
+                                <Badge key={tag} tone="neutral">
+                                  {tag}
+                                </Badge>
+                              ))}
+                            </div>
+                          )}
+                        </div>
+                        <div className="shrink-0 text-right text-xs text-ink-muted">
+                          <p className="tabular">{material.charCount} 字</p>
+                          <p className="mt-0.5">更新于 {formatDate(material.updatedAt)}</p>
+                        </div>
+                      </div>
+                    </Card>
+                  </li>
+                ))}
+              </ul>
+
+              <p className="text-[11px] leading-relaxed text-ink-muted">
+                资料只保存在你的账号下，其他账号无法查看或修改。
+              </p>
+            </div>
+          )}
+        </>
+      )}
+    </div>
+  )
+}
