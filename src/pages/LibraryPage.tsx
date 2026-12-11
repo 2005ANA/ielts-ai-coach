@@ -8,6 +8,7 @@ import {
   FileType,
   Plus,
   RefreshCw,
+  SearchX,
   Sheet,
   Tag,
 } from 'lucide-react'
@@ -38,6 +39,10 @@ import {
   normalizeMaterialText,
   readMaterialFile,
 } from '../lib/materialImport'
+import {
+  MaterialFilterBar,
+  type MaterialTypeFilter,
+} from '../components/library/MaterialFilterBar'
 import { PageHeader } from '../components/layout/PageHeader'
 import { Badge } from '../components/ui/Badge'
 import { Button } from '../components/ui/Button'
@@ -139,6 +144,9 @@ export function LibraryPage() {
   const [loadError, setLoadError] = useState('')
   const [version, setVersion] = useState(0)
 
+  const [typeFilter, setTypeFilter] = useState<MaterialTypeFilter>('all')
+  const [searchQuery, setSearchQuery] = useState('')
+
   const [formOpen, setFormOpen] = useState(false)
   const [method, setMethod] = useState<ImportMethod>('paste')
   const [form, setForm] = useState<MaterialFormState>(emptyForm)
@@ -190,6 +198,11 @@ export function LibraryPage() {
     setErrors({})
     setSubmitError('')
     setNotice(null)
+  }
+
+  const resetFilters = () => {
+    setTypeFilter('all')
+    setSearchQuery('')
   }
 
   const clearFileSelection = () => {
@@ -320,6 +333,7 @@ export function LibraryPage() {
         const rest = prev.filter((item) => item.id !== result.material.id)
         return [result.material, ...rest]
       })
+      resetFilters()
       setForm(emptyForm())
       setFormOpen(false)
       resetFile()
@@ -338,6 +352,22 @@ export function LibraryPage() {
 
   const contentCharCount = countMaterialChars(normalizeMaterialText(form.content))
   const hasMaterials = materials.length > 0
+  const normalizedQuery = searchQuery.trim().toLowerCase()
+  const filtersActive = typeFilter !== 'all' || normalizedQuery.length > 0
+  const visibleMaterials = materials.filter(
+    (material) =>
+      (typeFilter === 'all' || material.type === typeFilter) &&
+      (normalizedQuery.length === 0 || material.title.toLowerCase().includes(normalizedQuery)),
+  )
+  const queryText = searchQuery.trim()
+  const emptyDescription =
+    queryText.length > 0
+      ? typeFilter === 'all'
+        ? `没有标题包含「${queryText}」的资料，换个关键词再试。`
+        : `「${MATERIAL_TYPE_LABELS[typeFilter]}」类型下没有标题包含「${queryText}」的资料。`
+      : typeFilter === 'all'
+        ? '没有找到匹配的资料，换个关键词再试。'
+        : `「${MATERIAL_TYPE_LABELS[typeFilter]}」类型下还没有资料，切回「全部」看看。`
 
   return (
     <div>
@@ -713,44 +743,70 @@ export function LibraryPage() {
 
           {hasMaterials && (
             <div className={cn('space-y-3', formOpen && 'mt-5')}>
+              <MaterialFilterBar
+                typeFilter={typeFilter}
+                query={searchQuery}
+                onTypeChange={setTypeFilter}
+                onQueryChange={setSearchQuery}
+                onReset={resetFilters}
+              />
+
               <div className="flex items-center justify-between gap-2">
                 <h2 className="text-base font-semibold text-ink">
-                  全部资料 <span className="text-sm font-normal text-ink-muted">共 {materials.length} 份</span>
+                  {filtersActive ? '筛选结果' : '全部资料'}{' '}
+                  <span className="text-sm font-normal text-ink-muted">
+                    共 {visibleMaterials.length} 份
+                  </span>
                 </h2>
-                <span className="text-xs text-ink-muted">每人最多 {MATERIAL_MAX_COUNT} 份</span>
+                <span className="tabular text-xs text-ink-muted">
+                  已用 {materials.length}/{MATERIAL_MAX_COUNT} 份
+                </span>
               </div>
 
-              <ul className="space-y-2.5">
-                {materials.map((material) => (
-                  <li key={material.id}>
-                    <Card className="px-4 py-3">
-                      <div className="flex flex-wrap items-start justify-between gap-2">
-                        <div className="min-w-0">
-                          <div className="flex flex-wrap items-center gap-2">
-                            <Badge tone="brand">{MATERIAL_TYPE_LABELS[material.type]}</Badge>
-                            <p className="min-w-0 truncate text-sm font-medium text-ink">
-                              {material.title}
-                            </p>
-                          </div>
-                          {material.tags.length > 0 && (
-                            <div className="mt-1.5 flex flex-wrap gap-1.5">
-                              {material.tags.map((tag) => (
-                                <Badge key={tag} tone="neutral">
-                                  {tag}
-                                </Badge>
-                              ))}
+              {visibleMaterials.length > 0 ? (
+                <ul className="space-y-2.5">
+                  {visibleMaterials.map((material) => (
+                    <li key={material.id}>
+                      <Card className="px-4 py-3">
+                        <div className="flex flex-wrap items-start justify-between gap-2">
+                          <div className="min-w-0">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <Badge tone="brand">{MATERIAL_TYPE_LABELS[material.type]}</Badge>
+                              <p className="min-w-0 truncate text-sm font-medium text-ink">
+                                {material.title}
+                              </p>
                             </div>
-                          )}
+                            {material.tags.length > 0 && (
+                              <div className="mt-1.5 flex flex-wrap gap-1.5">
+                                {material.tags.map((tag) => (
+                                  <Badge key={tag} tone="neutral">
+                                    {tag}
+                                  </Badge>
+                                ))}
+                              </div>
+                            )}
+                          </div>
+                          <div className="shrink-0 text-right text-xs text-ink-muted">
+                            <p className="tabular">{material.charCount} 字</p>
+                            <p className="mt-0.5">更新于 {formatDate(material.updatedAt)}</p>
+                          </div>
                         </div>
-                        <div className="shrink-0 text-right text-xs text-ink-muted">
-                          <p className="tabular">{material.charCount} 字</p>
-                          <p className="mt-0.5">更新于 {formatDate(material.updatedAt)}</p>
-                        </div>
-                      </div>
-                    </Card>
-                  </li>
-                ))}
-              </ul>
+                      </Card>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <EmptyState
+                  icon={<SearchX size={22} />}
+                  title="没有找到匹配的资料"
+                  description={emptyDescription}
+                  action={
+                    <Button variant="secondary" size="sm" onClick={resetFilters}>
+                      清空筛选
+                    </Button>
+                  }
+                />
+              )}
 
               <p className="text-[11px] leading-relaxed text-ink-muted">
                 资料只保存在你的账号下，其他账号无法查看或修改。
