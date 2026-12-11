@@ -435,21 +435,37 @@ export interface MaterialRow {
   updated_at: string
 }
 
-/** 只认类型合法、字段完整的行；RLS 之外的数据层二次校验在调用处。 */
-export function mapMaterialRow(row: MaterialRow): Material | null {
-  if (!isMaterialType(row.type)) return null
-  if (typeof row.title !== 'string' || typeof row.char_count !== 'number') return null
+const isMaterialRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null
+
+/**
+ * 唯一的数据行校验入口：数据库读回与服务端 RPC 返回都走这里。
+ * 只认字段完整、类型合法的行；user_id 归属校验在调用处二次执行。
+ */
+export function mapMaterialRow(value: unknown): Material | null {
+  if (!isMaterialRecord(value)) return null
+  if (
+    typeof value.id !== 'string' ||
+    typeof value.user_id !== 'string' ||
+    !isMaterialType(value.type) ||
+    typeof value.title !== 'string' ||
+    typeof value.char_count !== 'number' ||
+    typeof value.created_at !== 'string' ||
+    typeof value.updated_at !== 'string'
+  ) {
+    return null
+  }
 
   return {
-    id: row.id,
-    userId: row.user_id,
-    type: row.type,
-    title: row.title,
-    tags: Array.isArray(row.tags)
-      ? row.tags.filter((tag): tag is string => typeof tag === 'string')
+    id: value.id,
+    userId: value.user_id,
+    type: value.type,
+    title: value.title,
+    tags: Array.isArray(value.tags)
+      ? value.tags.filter((tag): tag is string => typeof tag === 'string')
       : [],
-    charCount: row.char_count,
-    createdAt: row.created_at,
-    updatedAt: row.updated_at,
+    charCount: value.char_count,
+    createdAt: value.created_at,
+    updatedAt: value.updated_at,
   }
 }

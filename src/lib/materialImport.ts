@@ -4,13 +4,13 @@ import type {
   MaterialImportErrorCode,
   MaterialImportFailure,
   MaterialImportInput,
+  MaterialPreparedText,
   MaterialType,
 } from '../types'
 
 export const MATERIAL_MAX_CHARS = 50_000
 export const MATERIAL_MAX_TITLE_CHARS = 100
 export const MATERIAL_MAX_COUNT = 100
-export const MATERIAL_MAX_TAGS = 20
 
 interface MaterialTypeOption {
   id: MaterialType
@@ -86,22 +86,26 @@ export function normalizeMaterialText(raw: string): string {
 /** 与 Postgres char_length 一致的码点计数，避免 emoji 被算成两个字符。 */
 export const countMaterialChars = (text: string): number => Array.from(text).length
 
+export type PreparedTextResult = { ok: true } & MaterialPreparedText | MaterialImportFailure
+
 /**
  * 粘贴文本的准备步骤。
  * 浏览器拿到的已经是解码后的字符串，这里用“替换字符 U+FFFD”判断乱码；
  * 真正的字节级校验由 decodeUtf8 在读取 txt / md / CSV 文件时生效。
  */
-export function preparePastedText(
-  raw: string,
-): { ok: true; text: string; charCount: number } | MaterialImportFailure {
+export function preparePastedText(raw: string): PreparedTextResult {
   if (raw.includes('\uFFFD')) {
     return materialFailure('invalid_input', 'not_utf8')
   }
+  return prepareMaterialText(raw)
+}
 
-  const decoded = decodeUtf8(new TextEncoder().encode(raw))
-  if (!decoded.ok) return decoded
-
-  const text = normalizeMaterialText(decoded.text)
+/**
+ * 适配器共用的纯文本准备：规范化后校验非空与字数上限。
+ * txt / md / CSV 读文件时先 decodeUtf8(bytes)，再把结果交给本函数。
+ */
+export function prepareMaterialText(raw: string): PreparedTextResult {
+  const text = normalizeMaterialText(raw)
   const charCount = countMaterialChars(text)
 
   if (charCount === 0) {
@@ -145,16 +149,23 @@ export function defaultMaterialTitle(text: string): string {
   return chars.length > 40 ? chars.slice(0, 40).join('') : firstLine
 }
 
-export function validateMaterialTitle(title: string): string | null {
+/** 只校验长度与空值，失败时返回可直接展示的结构化失败。 */
+export function validateMaterialTitle(title: string): MaterialImportFailure | null {
   const count = countMaterialChars(title)
-  if (count === 0) return MATERIAL_IMPORT_MESSAGES.invalid_title
+  if (count === 0) {
+    return materialFailure('invalid_input', 'invalid_title')
+  }
   if (count > MATERIAL_MAX_TITLE_CHARS) {
-    return `标题 ${count} 字，超过 ${MATERIAL_MAX_TITLE_CHARS} 字上限`
+    return materialFailure(
+      'invalid_input',
+      'title_too_long',
+      `标题 ${count} 字，超过 ${MATERIAL_MAX_TITLE_CHARS} 字上限`,
+    )
   }
   return null
 }
 
-/** 逗号（中英文）、顿号与换行分隔，去空去重，最多 20 个。 */
+/** 逗号（中英文）、顿号与换行分隔；去空、去重，保留用户输入的全部标签。 */
 export function parseMaterialTags(raw: string): string[] {
   const seen = new Set<string>()
   const tags: string[] = []
@@ -164,32 +175,26 @@ export function parseMaterialTags(raw: string): string[] {
     if (!tag || seen.has(tag)) continue
     seen.add(tag)
     tags.push(tag)
-    if (tags.length >= MATERIAL_MAX_TAGS) break
   }
 
   return tags
 }
 
 /**
- * 四种导入方式共用的落库前准备：校验类型 / 正文 / 标题，规范化文本并计算哈希。
- * 返回结构化失败，调用方只按 reason 展示文案。
+ * 落库前的最后一步：校验类型与标题、计算哈希、整理标签。
+ * 四种导入方式在拿到规范化纯文本后都走这里，避免各写一套。
  */
-export async function buildMaterialDraft(
-  input: MaterialImportInput,
+export async function finalizeMaterialDraft(
+  input: Pick<MaterialImportInput, 'type' | 'title' | 'tags'>,
+  prepared: MaterialPreparedText,
 ): Promise<MaterialDraftResult> {
   if (!isMaterialType(input.type)) {
     return materialFailure('invalid_input', 'invalid_type')
   }
 
-  const prepared = preparePastedText(input.content)
-  if (!prepared.ok) return prepared
-
   const title = normalizeMaterialTitle(input.title) || defaultMaterialTitle(prepared.text)
-  const titleError = validateMaterialTitle(title)
-  if (titleError) {
-    const tooLong = countMaterialChars(title) > MATERIAL_MAX_TITLE_CHARS
-    return materialFailure('invalid_input', tooLong ? 'title_too_long' : 'invalid_title', titleError)
-  }
+  const titleFailure = validateMaterialTitle(title)
+  if (titleFailure) return titleFailure
 
   const contentHash = await sha256Hex(prepared.text)
   if (!contentHash) {
@@ -201,9 +206,19 @@ export async function buildMaterialDraft(
     title,
     tags: parseMaterialTags(input.tags),
     content: prepared.text,
-    charCount: prepared.charCount,
     contentHash,
   }
 
   return { ok: true, draft }
+}
+
+/**
+ * 粘贴方式的完整准备链路；调用方只按 reason 展示文案。
+ */
+export async function buildMaterialDraft(
+  input: MaterialImportInput,
+): Promise<MaterialDraftResult> {
+  const prepared = preparePastedText(input.content)
+  if (!prepared.ok) return prepared
+  return finalizeMaterialDraft(input, prepared)
 }

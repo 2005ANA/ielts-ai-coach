@@ -21,6 +21,7 @@ import {
   buildMaterialDraft,
   countMaterialChars,
   MATERIAL_MAX_CHARS,
+  MATERIAL_MAX_COUNT,
   MATERIAL_MAX_TITLE_CHARS,
   MATERIAL_TYPE_LABELS,
   MATERIAL_TYPES,
@@ -153,19 +154,22 @@ export function LibraryPage() {
     setNotice(null)
   }
 
-  const openForm = () => {
-    setFormOpen(true)
+  const resetFeedback = () => {
     setErrors({})
     setSubmitError('')
     setNotice(null)
+  }
+
+  const openForm = () => {
+    setFormOpen(true)
+    resetFeedback()
   }
 
   const closeForm = () => {
     if (submitting) return
     setFormOpen(false)
     setForm(emptyForm())
-    setErrors({})
-    setSubmitError('')
+    resetFeedback()
   }
 
   const applyFailure = (failure: MaterialImportFailure) => {
@@ -212,9 +216,9 @@ export function LibraryPage() {
         return [result.material, ...rest]
       })
       setForm(emptyForm())
+      setFormOpen(false)
       setErrors({})
       setSubmitError('')
-      setFormOpen(false)
       setNotice({
         tone: result.sameTitle ? 'warn' : 'success',
         text: result.sameTitle
@@ -436,7 +440,7 @@ export function LibraryPage() {
                       className={cn(fieldClass(false), 'h-11')}
                     />
                     <span className="mt-1.5 block text-xs text-ink-muted">
-                      逗号、顿号或换行分隔，最多 20 个。
+                      逗号、顿号或换行分隔，可添加多个。
                     </span>
                   </label>
                 </div>
@@ -504,7 +508,7 @@ export function LibraryPage() {
                 <h2 className="text-base font-semibold text-ink">
                   全部资料 <span className="text-sm font-normal text-ink-muted">共 {materials.length} 份</span>
                 </h2>
-                <span className="text-xs text-ink-muted">每人最多 100 份</span>
+                <span className="text-xs text-ink-muted">每人最多 {MATERIAL_MAX_COUNT} 份</span>
               </div>
 
               <ul className="space-y-2.5">

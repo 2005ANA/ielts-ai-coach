@@ -8,7 +8,7 @@
 
 create table if not exists public.materials (
   id uuid primary key default gen_random_uuid(),
-  user_id uuid not null references auth.users(id) on delete cascade,
+  user_id uuid not null references public.profiles(id) on delete cascade,
   type text not null,
   title text not null,
   tags text[] not null default '{}',
@@ -26,7 +26,7 @@ create table if not exists public.materials (
 );
 
 comment on table public.materials is '资料库：方法攻略 / 范文 / 话题素材 / 词表 / 错题笔记，按用户隔离';
-comment on column public.materials.content is '规范化纯文本：去开头 BOM、CRLF/CR 统一为 LF、首尾 trim';
+comment on column public.materials.content is '规范化纯文本：去开头 BOM、CRLF/CR 统一为 LF、首尾 trim（服务端写入前再规范化一次）';
 comment on column public.materials.content_hash is '规范化纯文本的 SHA-256（客户端计算，服务端信任）';
 comment on column public.materials.char_count is '规范化纯文本的码点数，与 Postgres char_length 口径一致';
 
@@ -42,7 +42,7 @@ create trigger materials_touch_updated_at
   before update on public.materials
   for each row execute function public.touch_updated_at();
 
--- RLS：本人可读写；Postgres 没有 create policy if not exists，统一先 drop 再建。
+-- RLS：本人只读；写入只走 import_material 等 security definer 函数，不开放直写策略。
 alter table public.materials enable row level security;
 
 drop policy if exists materials_own_read on public.materials;
@@ -50,21 +50,10 @@ create policy materials_own_read on public.materials
   for select to authenticated
   using (auth.uid() = user_id);
 
+-- 旧版本遗留的直写策略一并清掉，避免绕过限额与去重。
 drop policy if exists materials_own_insert on public.materials;
-create policy materials_own_insert on public.materials
-  for insert to authenticated
-  with check (auth.uid() = user_id);
-
 drop policy if exists materials_own_update on public.materials;
-create policy materials_own_update on public.materials
-  for update to authenticated
-  using (auth.uid() = user_id)
-  with check (auth.uid() = user_id);
-
 drop policy if exists materials_own_delete on public.materials;
-create policy materials_own_delete on public.materials
-  for delete to authenticated
-  using (auth.uid() = user_id);
 
 -- 原子导入：加锁 → 校验 → 查重 → 份数上限 → 落库，全部在同一事务内完成。
 -- 返回统一信封 { ok, error, message, reason? }，reason 供前端派生行为。
@@ -83,7 +72,14 @@ as $$
 declare
   v_type text := lower(btrim(coalesce(p_type, '')));
   v_title text := btrim(coalesce(p_title, ''));
-  v_content text := coalesce(p_content, '');
+  -- 与前端 normalizeMaterialText 同口径：去开头 BOM → CRLF/CR 统一为 LF → 去首尾空白。
+  v_content text := regexp_replace(
+    regexp_replace(
+      regexp_replace(coalesce(p_content, ''), '^' || chr(65279), ''),
+      '\r\n?', E'\n', 'g'
+    ),
+    '^\s+|\s+$', '', 'g'
+  );
   v_char_count int;
   v_tags text[];
   v_same_title int := 0;
@@ -196,7 +192,7 @@ begin
     user_id, type, title, tags, content, content_hash, char_count
   )
   values (
-    p_user_id, v_type, v_title, v_tags, v_content, p_content_hash, v_char_count
+    auth.uid(), v_type, v_title, v_tags, v_content, p_content_hash, v_char_count
   )
   returning * into v_row;
 

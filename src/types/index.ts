@@ -261,8 +261,13 @@ export interface MaterialDraft {
   title: string
   tags: string[]
   content: string
-  charCount: number
   contentHash: string
+}
+
+/** 适配器（粘贴 / 文件 / CSV）统一交给落库前处理的规范化纯文本。 */
+export interface MaterialPreparedText {
+  text: string
+  charCount: number
 }
 
 export type MaterialImportErrorCode =
