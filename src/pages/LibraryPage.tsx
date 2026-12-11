@@ -111,6 +111,8 @@ const failureField = (reason: string | null): keyof FieldErrors | null => {
     reason === 'empty_content' ||
     reason === 'content_too_long' ||
     reason === 'not_utf8' ||
+    reason === 'invalid_file_type' ||
+    reason === 'file_read_failed' ||
     reason === 'duplicate_content'
   ) {
     return 'content'
@@ -149,6 +151,7 @@ export function LibraryPage() {
   const [notice, setNotice] = useState<Notice | null>(null)
   const submittingRef = useRef(false)
   const fileReadSeq = useRef(0)
+  const autoFileTitleRef = useRef('')
 
   useEffect(() => {
     if (!user) {
@@ -189,11 +192,16 @@ export function LibraryPage() {
     setNotice(null)
   }
 
-  const resetFile = () => {
+  const clearFileSelection = () => {
     fileReadSeq.current += 1
     setFile(null)
     setFilePrepared(null)
     setFileReading(false)
+  }
+
+  const resetFile = () => {
+    clearFileSelection()
+    autoFileTitleRef.current = ''
   }
 
   const openForm = (nextMethod: ImportMethod = 'paste') => {
@@ -225,7 +233,8 @@ export function LibraryPage() {
     if (!selected) return
 
     if (materialFileKind(selected.name) !== method) {
-      setErrors((prev) => ({ ...prev, content: `请选择 .${method} 文件` }))
+      clearFileSelection()
+      applyFailure(materialFailure('invalid_input', 'invalid_file_type'))
       return
     }
 
@@ -246,12 +255,15 @@ export function LibraryPage() {
         return
       }
 
+      const nextTitle = defaultFileTitle(selected.name)
       setFile(selected)
       setFilePrepared(prepared)
-      setForm((prev) => ({
-        ...prev,
-        title: prev.title.trim() ? prev.title : defaultFileTitle(selected.name),
-      }))
+      setForm((prev) => {
+        const current = prev.title.trim()
+        const followsFile = !current || current === autoFileTitleRef.current
+        return { ...prev, title: followsFile ? nextTitle : prev.title }
+      })
+      autoFileTitleRef.current = nextTitle
     } finally {
       if (seq === fileReadSeq.current) setFileReading(false)
     }
