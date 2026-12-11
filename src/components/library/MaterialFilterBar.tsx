@@ -20,6 +20,9 @@ const TYPE_OPTIONS: readonly { value: MaterialTypeFilter; label: string }[] = [
   ...MATERIAL_TYPES.map((type) => ({ value: type.id, label: type.label })),
 ]
 
+export const hasActiveFilters = (typeFilter: MaterialTypeFilter, query: string) =>
+  typeFilter !== 'all' || query.trim().length > 0
+
 export function MaterialFilterBar({
   typeFilter,
   query,
@@ -27,7 +30,7 @@ export function MaterialFilterBar({
   onQueryChange,
   onReset,
 }: MaterialFilterBarProps) {
-  const active = typeFilter !== 'all' || query.trim().length > 0
+  const active = hasActiveFilters(typeFilter, query)
 
   return (
     <Card className="p-4 md:p-5">
@@ -47,16 +50,16 @@ export function MaterialFilterBar({
             value={query}
             onChange={(event) => onQueryChange(event.target.value)}
             placeholder="按标题搜索资料"
-            className="h-10 w-full rounded-xl border border-line bg-slate-50/70 pl-9 pr-9 text-sm text-ink placeholder:text-ink-muted focus:border-brand focus:bg-white focus:outline-none"
+            className="h-11 w-full rounded-xl border border-line bg-slate-50/70 pl-9 pr-12 text-base text-ink placeholder:text-ink-muted focus:border-brand focus:bg-white focus:outline-none"
           />
           {query.length > 0 && (
             <button
               type="button"
               onClick={() => onQueryChange('')}
               aria-label="清空搜索"
-              className="absolute right-2 top-1/2 inline-flex h-6 w-6 -translate-y-1/2 items-center justify-center rounded-full text-ink-muted hover:bg-slate-100 hover:text-ink"
+              className="absolute right-1.5 top-1/2 inline-flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-full text-ink-muted hover:bg-slate-100 hover:text-ink"
             >
-              <X size={14} />
+              <X size={16} />
             </button>
           )}
         </div>

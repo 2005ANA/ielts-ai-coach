@@ -40,6 +40,7 @@ import {
   readMaterialFile,
 } from '../lib/materialImport'
 import {
+  hasActiveFilters,
   MaterialFilterBar,
   type MaterialTypeFilter,
 } from '../components/library/MaterialFilterBar'
@@ -353,7 +354,7 @@ export function LibraryPage() {
   const contentCharCount = countMaterialChars(normalizeMaterialText(form.content))
   const hasMaterials = materials.length > 0
   const normalizedQuery = searchQuery.trim().toLowerCase()
-  const filtersActive = typeFilter !== 'all' || normalizedQuery.length > 0
+  const filtersActive = hasActiveFilters(typeFilter, searchQuery)
   const visibleMaterials = materials.filter(
     (material) =>
       (typeFilter === 'all' || material.type === typeFilter) &&
