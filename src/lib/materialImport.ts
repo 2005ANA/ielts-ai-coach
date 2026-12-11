@@ -49,12 +49,17 @@ export const MATERIAL_IMPORT_MESSAGES: Record<string, string> = {
   hash_unavailable: '当前浏览器无法计算内容校验值，请换用最新版浏览器',
 }
 
+/** 只认自有键，避免 reason 为 toString 等原型属性时误判为已知 reason。 */
+export function hasMaterialReason(reason: string): boolean {
+  return Object.prototype.hasOwnProperty.call(MATERIAL_IMPORT_MESSAGES, reason)
+}
+
 export function materialFailure(
   error: MaterialImportErrorCode,
   reason: string | null,
   message?: string,
 ): MaterialImportFailure {
-  const fallback = reason ? MATERIAL_IMPORT_MESSAGES[reason] : undefined
+  const fallback = reason && hasMaterialReason(reason) ? MATERIAL_IMPORT_MESSAGES[reason] : undefined
   return {
     ok: false,
     error,
@@ -86,25 +91,25 @@ export function normalizeMaterialText(raw: string): string {
 /** 与 Postgres char_length 一致的码点计数，避免 emoji 被算成两个字符。 */
 export const countMaterialChars = (text: string): number => Array.from(text).length
 
-export type PreparedTextResult = { ok: true } & MaterialPreparedText | MaterialImportFailure
+export type PreparedTextResult = ({ ok: true } & MaterialPreparedText) | MaterialImportFailure
 
 /**
  * 粘贴文本的准备步骤。
- * 浏览器拿到的已经是解码后的字符串，这里用“替换字符 U+FFFD”判断乱码；
- * 真正的字节级校验由 decodeUtf8 在读取 txt / md / CSV 文件时生效。
+ * 浏览器拿到的已经是解码后的字符串，乱码判断统一放在 prepareMaterialText。
  */
 export function preparePastedText(raw: string): PreparedTextResult {
-  if (raw.includes('\uFFFD')) {
-    return materialFailure('invalid_input', 'not_utf8')
-  }
   return prepareMaterialText(raw)
 }
 
 /**
- * 适配器共用的纯文本准备：规范化后校验非空与字数上限。
+ * 适配器共用的纯文本准备：乱码判断、规范化、非空与字数上限。
  * txt / md / CSV 读文件时先 decodeUtf8(bytes)，再把结果交给本函数。
  */
 export function prepareMaterialText(raw: string): PreparedTextResult {
+  if (raw.includes('\uFFFD')) {
+    return materialFailure('invalid_input', 'not_utf8')
+  }
+
   const text = normalizeMaterialText(raw)
   const charCount = countMaterialChars(text)
 

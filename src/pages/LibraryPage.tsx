@@ -191,9 +191,7 @@ export function LibraryPage() {
       return
     }
 
-    setErrors({})
-    setSubmitError('')
-    setNotice(null)
+    resetFeedback()
 
     submittingRef.current = true
     setSubmitting(true)
@@ -217,8 +215,7 @@ export function LibraryPage() {
       })
       setForm(emptyForm())
       setFormOpen(false)
-      setErrors({})
-      setSubmitError('')
+      resetFeedback()
       setNotice({
         tone: result.sameTitle ? 'warn' : 'success',
         text: result.sameTitle

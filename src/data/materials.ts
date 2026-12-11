@@ -6,7 +6,7 @@ import type {
 } from '../types'
 import { USER_ERROR_MESSAGES } from '../lib/api'
 import { mapMaterialRow, type MaterialRow } from '../lib/mappers'
-import { MATERIAL_IMPORT_MESSAGES, materialFailure } from '../lib/materialImport'
+import { hasMaterialReason, materialFailure } from '../lib/materialImport'
 import { supabase } from '../lib/supabase'
 
 const MATERIAL_COLUMNS = 'id, user_id, type, title, tags, char_count, created_at, updated_at'
@@ -85,7 +85,7 @@ export async function importMaterial(
     const code = toErrorCode(result.error)
     const reason = typeof result.reason === 'string' ? result.reason : null
     const serverMessage = typeof result.message === 'string' ? result.message : undefined
-    const knownReason = reason !== null && reason in MATERIAL_IMPORT_MESSAGES
+    const knownReason = reason !== null && hasMaterialReason(reason)
     return materialFailure(code, reason, knownReason ? undefined : serverMessage)
   }
 

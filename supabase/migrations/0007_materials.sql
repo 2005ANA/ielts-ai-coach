@@ -30,6 +30,13 @@ comment on column public.materials.content is '规范化纯文本：去开头 BO
 comment on column public.materials.content_hash is '规范化纯文本的 SHA-256（客户端计算，服务端信任）';
 comment on column public.materials.char_count is '规范化纯文本的码点数，与 Postgres char_length 口径一致';
 
+-- 与其他用户表一致，归属指向 public.profiles；显式重建，兼容已执行过旧版 0007 的库。
+alter table public.materials
+  drop constraint if exists materials_user_id_fkey;
+alter table public.materials
+  add constraint materials_user_id_fkey
+  foreign key (user_id) references public.profiles(id) on delete cascade;
+
 create index if not exists materials_user_updated_idx
   on public.materials (user_id, updated_at desc);
 
@@ -72,13 +79,16 @@ as $$
 declare
   v_type text := lower(btrim(coalesce(p_type, '')));
   v_title text := btrim(coalesce(p_title, ''));
-  -- 与前端 normalizeMaterialText 同口径：去开头 BOM → CRLF/CR 统一为 LF → 去首尾空白。
+  -- 与前端 normalizeMaterialText 对齐：去开头 BOM → CRLF/CR 统一为 LF
+  -- → 去掉首尾常见空白（ASCII、NBSP、全角空格、BOM）。
   v_content text := regexp_replace(
     regexp_replace(
       regexp_replace(coalesce(p_content, ''), '^' || chr(65279), ''),
       '\r\n?', E'\n', 'g'
     ),
-    '^\s+|\s+$', '', 'g'
+    '^[\s' || chr(160) || chr(12288) || chr(65279)
+      || ']+|[\s' || chr(160) || chr(12288) || chr(65279) || ']+$',
+    '', 'g'
   );
   v_char_count int;
   v_tags text[];
@@ -108,6 +118,16 @@ begin
   end if;
 
   v_char_count := char_length(v_content);
+
+  -- 与客户端同口径的乱码守卫：替换字符 U+FFFD 视为非 UTF-8。
+  if position(chr(65533) in v_content) > 0 then
+    return jsonb_build_object(
+      'ok', false,
+      'error', 'invalid_input',
+      'message', '请转存为 UTF-8 后重新导入',
+      'reason', 'not_utf8'
+    );
+  end if;
 
   if v_char_count = 0 then
     return jsonb_build_object(
@@ -224,13 +244,9 @@ grant execute on function public.import_material(
 -- ============================================================
 -- 回滚（在 SQL Editor 手动执行）：
 --   drop trigger if exists materials_touch_updated_at on public.materials;
---   drop policy if exists materials_own_read on public.materials;
---   drop policy if exists materials_own_insert on public.materials;
---   drop policy if exists materials_own_update on public.materials;
---   drop policy if exists materials_own_delete on public.materials;
 --   drop function if exists public.import_material(
 --     uuid, text, text, text[], text, text
 --   );
 --   drop table if exists public.materials;
--- 注：drop table 会一并删除索引与策略；trigger 需先删，避免依赖顺序问题。
+-- 注：drop table 会一并删除索引、策略、约束与触发器；显式写前两条便于单独回滚。
 -- ============================================================
