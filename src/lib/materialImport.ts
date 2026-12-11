@@ -46,6 +46,9 @@ export const MATERIAL_IMPORT_MESSAGES: Record<string, string> = {
   duplicate_content: '这份资料已存在',
   quota_exceeded: `资料已满 ${MATERIAL_MAX_COUNT} 份，请先删除不需要的资料`,
   not_utf8: '请转存为 UTF-8 后重新导入',
+  invalid_file_type: '请选择正确的文件类型',
+  file_read_failed: '读取文件失败，请重试',
+  file_missing: '请先选择文件',
   hash_unavailable: '当前浏览器无法计算内容校验值，请换用最新版浏览器',
 }
 
@@ -127,6 +130,48 @@ export function prepareMaterialText(raw: string): PreparedTextResult {
   return { ok: true, text, charCount }
 }
 
+export type MaterialFileKind = 'txt' | 'md'
+
+/** 只按扩展名判断，accept 属性只是建议，用户仍可能选到别的文件。 */
+export function materialFileKind(fileName: string): MaterialFileKind | null {
+  if (/\.txt$/i.test(fileName.trim())) return 'txt'
+  if (/\.md$/i.test(fileName.trim())) return 'md'
+  return null
+}
+
+/**
+ * txt / md 适配器：字节级 UTF-8 校验后交给共用的纯文本准备。
+ * 文件口径的文案只在这里用 message 参数覆盖，不改全局 reason 映射。
+ */
+export async function readMaterialFile(file: File): Promise<PreparedTextResult> {
+  let bytes: ArrayBuffer
+  try {
+    bytes = await file.arrayBuffer()
+  } catch {
+    return materialFailure('invalid_input', 'file_read_failed')
+  }
+
+  const decoded = decodeUtf8(new Uint8Array(bytes))
+  if (!decoded.ok) return decoded
+
+  const prepared = prepareMaterialText(decoded.text)
+  if (prepared.ok) return prepared
+
+  if (prepared.reason === 'empty_content') {
+    return materialFailure('invalid_input', 'empty_content', '文件内容为空，请换一份文件')
+  }
+  if (prepared.reason === 'content_too_long') {
+    const charCount = countMaterialChars(normalizeMaterialText(decoded.text))
+    return materialFailure(
+      'invalid_input',
+      'content_too_long',
+      `文件内容 ${charCount} 字，超过单份 ${MATERIAL_MAX_CHARS} 字上限`,
+    )
+  }
+
+  return prepared
+}
+
 /** 规范化纯文本的 SHA-256；浏览器不支持 Web Crypto 时返回 null。 */
 export async function sha256Hex(text: string): Promise<string | null> {
   const subtle = globalThis.crypto?.subtle
@@ -152,6 +197,17 @@ export function defaultMaterialTitle(text: string): string {
 
   const chars = Array.from(firstLine)
   return chars.length > 40 ? chars.slice(0, 40).join('') : firstLine
+}
+
+/** 文件名去掉 .txt / .md 扩展名作为默认标题；超长按码点截断而不是拒绝。 */
+export function defaultFileTitle(fileName: string): string {
+  const stem = normalizeMaterialTitle(fileName.trim().replace(/\.(txt|md)$/i, ''))
+  if (!stem) return '未命名资料'
+
+  const chars = Array.from(stem)
+  return chars.length > MATERIAL_MAX_TITLE_CHARS
+    ? chars.slice(0, MATERIAL_MAX_TITLE_CHARS).join('')
+    : stem
 }
 
 /** 只校验长度与空值，失败时返回可直接展示的结构化失败。 */

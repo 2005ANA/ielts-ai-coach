@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'react'
 import {
   AlertCircle,
   BookOpen,
@@ -11,7 +11,13 @@ import {
   Sheet,
   Tag,
 } from 'lucide-react'
-import type { Material, MaterialImportFailure, MaterialType } from '../types'
+import type {
+  Material,
+  MaterialDraftResult,
+  MaterialImportFailure,
+  MaterialPreparedText,
+  MaterialType,
+} from '../types'
 import { useAuth } from '../context/AuthContext'
 import { fetchMaterials, importMaterial } from '../data/materials'
 import { toUserMessage } from '../lib/api'
@@ -20,12 +26,17 @@ import { formatDate } from '../lib/format'
 import {
   buildMaterialDraft,
   countMaterialChars,
+  defaultFileTitle,
+  finalizeMaterialDraft,
   MATERIAL_MAX_CHARS,
   MATERIAL_MAX_COUNT,
   MATERIAL_MAX_TITLE_CHARS,
   MATERIAL_TYPE_LABELS,
   MATERIAL_TYPES,
+  materialFailure,
+  materialFileKind,
   normalizeMaterialText,
+  readMaterialFile,
 } from '../lib/materialImport'
 import { PageHeader } from '../components/layout/PageHeader'
 import { Badge } from '../components/ui/Badge'
@@ -49,36 +60,49 @@ const emptyForm = (): MaterialFormState => ({
   content: '',
 })
 
+type ImportMethod = 'paste' | 'txt' | 'md'
+
 const IMPORT_METHODS = [
   {
     id: 'paste',
+    method: 'paste',
     label: '粘贴文本',
     description: '直接粘贴笔记、攻略或范文',
     icon: ClipboardPaste,
-    available: true,
   },
   {
     id: 'txt',
+    method: 'txt',
     label: 'txt 文件',
     description: '纯文本文件，自动校验 UTF-8',
     icon: FileText,
-    available: false,
   },
   {
     id: 'md',
+    method: 'md',
     label: 'md 文件',
-    description: 'Markdown 笔记，提取纯文本',
+    description: 'Markdown 笔记，保留原始标记',
     icon: FileType,
-    available: false,
   },
   {
     id: 'csv',
+    method: null,
     label: '词表 CSV',
     description: '按表头导入词汇，整份校验后入库',
     icon: Sheet,
-    available: false,
   },
 ] as const
+
+const METHOD_LABELS: Record<ImportMethod, string> = {
+  paste: '粘贴文本',
+  txt: 'txt 文件',
+  md: 'md 文件',
+}
+
+const FILE_ACCEPTS: Record<Exclude<ImportMethod, 'paste'>, string> = {
+  txt: '.txt,text/plain',
+  md: '.md,text/markdown',
+}
 
 const failureField = (reason: string | null): keyof FieldErrors | null => {
   if (reason === 'invalid_type') return 'type'
@@ -114,12 +138,17 @@ export function LibraryPage() {
   const [version, setVersion] = useState(0)
 
   const [formOpen, setFormOpen] = useState(false)
+  const [method, setMethod] = useState<ImportMethod>('paste')
   const [form, setForm] = useState<MaterialFormState>(emptyForm)
+  const [file, setFile] = useState<File | null>(null)
+  const [filePrepared, setFilePrepared] = useState<MaterialPreparedText | null>(null)
+  const [fileReading, setFileReading] = useState(false)
   const [errors, setErrors] = useState<FieldErrors>({})
   const [submitting, setSubmitting] = useState(false)
   const [submitError, setSubmitError] = useState('')
   const [notice, setNotice] = useState<Notice | null>(null)
   const submittingRef = useRef(false)
+  const fileReadSeq = useRef(0)
 
   useEffect(() => {
     if (!user) {
@@ -160,16 +189,81 @@ export function LibraryPage() {
     setNotice(null)
   }
 
-  const openForm = () => {
+  const resetFile = () => {
+    fileReadSeq.current += 1
+    setFile(null)
+    setFilePrepared(null)
+    setFileReading(false)
+  }
+
+  const openForm = (nextMethod: ImportMethod = 'paste') => {
+    setMethod(nextMethod)
     setFormOpen(true)
     resetFeedback()
   }
 
   const closeForm = () => {
-    if (submitting) return
+    if (submitting || fileReading) return
     setFormOpen(false)
     setForm(emptyForm())
+    resetFile()
     resetFeedback()
+  }
+
+  const switchMethod = (nextMethod: ImportMethod) => {
+    if (submitting || fileReading || nextMethod === method) return
+    setMethod(nextMethod)
+    setForm((prev) => ({ ...prev, title: '', content: '' }))
+    resetFile()
+    resetFeedback()
+  }
+
+  /** 异步读取只接受最后一次结果，快速换文件时旧结果直接丢弃。 */
+  const handleFileChange = async (event: ChangeEvent<HTMLInputElement>) => {
+    const selected = event.target.files?.[0] ?? null
+    event.target.value = ''
+    if (!selected) return
+
+    if (materialFileKind(selected.name) !== method) {
+      setErrors((prev) => ({ ...prev, content: `请选择 .${method} 文件` }))
+      return
+    }
+
+    const seq = fileReadSeq.current + 1
+    fileReadSeq.current = seq
+    setFileReading(true)
+    setErrors((prev) => ({ ...prev, content: undefined }))
+    setSubmitError('')
+
+    try {
+      const prepared = await readMaterialFile(selected)
+      if (seq !== fileReadSeq.current) return
+
+      if (!prepared.ok) {
+        setFile(null)
+        setFilePrepared(null)
+        applyFailure(prepared)
+        return
+      }
+
+      setFile(selected)
+      setFilePrepared(prepared)
+      setForm((prev) => ({
+        ...prev,
+        title: prev.title.trim() ? prev.title : defaultFileTitle(selected.name),
+      }))
+    } finally {
+      if (seq === fileReadSeq.current) setFileReading(false)
+    }
+  }
+
+  const prepareFileDraft = async (): Promise<MaterialDraftResult> => {
+    if (!file || !filePrepared) {
+      return materialFailure('invalid_input', 'file_missing')
+    }
+
+    const title = form.title.trim() || defaultFileTitle(file.name)
+    return finalizeMaterialDraft({ type: form.type, title, tags: form.tags }, filePrepared)
   }
 
   const applyFailure = (failure: MaterialImportFailure) => {
@@ -197,7 +291,8 @@ export function LibraryPage() {
     setSubmitting(true)
 
     try {
-      const prepared = await buildMaterialDraft(form)
+      const prepared =
+        method === 'paste' ? await buildMaterialDraft(form) : await prepareFileDraft()
       if (!prepared.ok) {
         applyFailure(prepared)
         return
@@ -215,6 +310,7 @@ export function LibraryPage() {
       })
       setForm(emptyForm())
       setFormOpen(false)
+      resetFile()
       resetFeedback()
       setNotice({
         tone: result.sameTitle ? 'warn' : 'success',
@@ -236,10 +332,10 @@ export function LibraryPage() {
       <PageHeader
         eyebrow="Study Library"
         title="资料库"
-        description="把方法攻略、范文、话题素材、词表与错题笔记集中到这里。四种导入方式共用同一条管线，本期先开放粘贴文本。"
+        description="把方法攻略、范文、话题素材、词表与错题笔记集中到这里。四种导入方式共用同一条导入管线，本期开放粘贴文本与 txt / md 文件导入。"
         actions={
           hasMaterials && !formOpen ? (
-            <Button size="sm" onClick={openForm}>
+            <Button size="sm" onClick={() => openForm()}>
               <Plus size={15} />
               导入新资料
             </Button>
@@ -290,35 +386,47 @@ export function LibraryPage() {
                 title="资料库还是空的"
                 description="导入第一份资料，后续生成备考计划时会优先参考你的方法攻略与错题笔记。"
                 action={
-                  <Button onClick={openForm}>
+                  <Button onClick={() => openForm()}>
                     <ClipboardPaste size={16} />
                     粘贴文本
                   </Button>
                 }
               />
               <div className="mt-4 grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
-                {IMPORT_METHODS.map((method) => {
-                  const Icon = method.icon
+                {IMPORT_METHODS.map((item) => {
+                  const Icon = item.icon
+                  const available = item.method !== null
                   return (
-                    <div
-                      key={method.id}
-                      className="rounded-2xl border border-line bg-white/70 px-3 py-3"
+                    <button
+                      key={item.id}
+                      type="button"
+                      disabled={!available}
+                      onClick={() => {
+                        const nextMethod = item.method
+                        if (nextMethod) openForm(nextMethod)
+                      }}
+                      className={cn(
+                        'rounded-2xl border border-line bg-white/70 px-3 py-3 text-left transition-colors',
+                        available
+                          ? 'hover:border-brand hover:bg-brand-soft/40'
+                          : 'cursor-not-allowed opacity-70',
+                      )}
                     >
                       <div className="flex items-center justify-between gap-2">
                         <span className="flex items-center gap-1.5 text-sm font-medium text-ink">
                           <Icon size={15} className="text-ink-muted" />
-                          {method.label}
+                          {item.label}
                         </span>
-                        {method.available ? (
+                        {available ? (
                           <Badge tone="brand">本期开放</Badge>
                         ) : (
                           <Badge tone="neutral">即将开放</Badge>
                         )}
                       </div>
                       <p className="mt-1 text-xs leading-relaxed text-ink-muted">
-                        {method.description}
+                        {item.description}
                       </p>
-                    </div>
+                    </button>
                   )
                 })}
               </div>
@@ -330,16 +438,50 @@ export function LibraryPage() {
               <div className="flex flex-wrap items-start justify-between gap-2">
                 <div>
                   <h2 className="flex items-center gap-2 text-base font-semibold text-ink">
-                    <ClipboardPaste size={16} className="text-ink-muted" />
-                    粘贴文本导入
+                    {method === 'paste' ? (
+                      <ClipboardPaste size={16} className="text-ink-muted" />
+                    ) : method === 'txt' ? (
+                      <FileText size={16} className="text-ink-muted" />
+                    ) : (
+                      <FileType size={16} className="text-ink-muted" />
+                    )}
+                    {METHOD_LABELS[method]}导入
                   </h2>
                   <p className="mt-0.5 text-xs text-ink-muted">
-                    内容会先规范化再保存：去掉开头 BOM、统一换行、去掉首尾空白。
+                    {method === 'paste'
+                      ? '内容会先规范化再保存：去掉开头 BOM、统一换行、去掉首尾空白。'
+                      : '文件会先做字节级 UTF-8 校验；Markdown 标记原样保存，不渲染、不剥离。'}
                   </p>
                 </div>
-                <Button variant="ghost" size="sm" onClick={closeForm} disabled={submitting}>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={closeForm}
+                  disabled={submitting || fileReading}
+                >
                   取消
                 </Button>
+              </div>
+
+              <div role="group" aria-label="导入方式" className="mt-4 flex flex-wrap gap-2">
+                {(['paste', 'txt', 'md'] as const).map((item) => (
+                  <button
+                    key={item}
+                    type="button"
+                    aria-pressed={method === item}
+                    disabled={submitting || fileReading}
+                    onClick={() => switchMethod(item)}
+                    className={cn(
+                      'rounded-full border px-3 py-1.5 text-xs font-medium transition-colors',
+                      method === item
+                        ? 'border-brand bg-brand-soft text-brand'
+                        : 'border-line bg-white text-ink-soft hover:border-slate-300',
+                      (submitting || fileReading) && 'cursor-not-allowed opacity-70',
+                    )}
+                  >
+                    {METHOD_LABELS[item]}
+                  </button>
+                ))}
               </div>
 
               {submitError && (
@@ -353,44 +495,91 @@ export function LibraryPage() {
               )}
 
               <form className="mt-5 space-y-4" noValidate onSubmit={handleSubmit}>
-                <label className="block" htmlFor="library-content">
-                  <span className="mb-1.5 flex items-center gap-1.5 text-sm font-medium text-ink">
-                    正文
-                    <span className="text-xs font-normal text-ink-muted">
-                      必填，单份不超过 {MATERIAL_MAX_CHARS} 字
+                {method === 'paste' ? (
+                  <label className="block" htmlFor="library-content">
+                    <span className="mb-1.5 flex items-center gap-1.5 text-sm font-medium text-ink">
+                      正文
+                      <span className="text-xs font-normal text-ink-muted">
+                        必填，单份不超过 {MATERIAL_MAX_CHARS} 字
+                      </span>
                     </span>
-                  </span>
-                  <textarea
-                    id="library-content"
-                    rows={10}
-                    value={form.content}
-                    onChange={(event) => {
-                      updateForm({ content: event.target.value })
-                      setErrors((prev) => ({ ...prev, content: undefined }))
-                    }}
-                    disabled={submitting}
-                    placeholder="粘贴你的笔记、攻略、范文或话题素材…"
-                    aria-invalid={Boolean(errors.content)}
-                    aria-describedby={errors.content ? 'library-content-error' : undefined}
-                    className={cn(fieldClass(Boolean(errors.content)), 'min-h-48 py-2.5 leading-relaxed')}
-                  />
-                  <span className="mt-1 flex flex-wrap items-center justify-between gap-2 text-xs text-ink-muted">
-                    <span>支持 UTF-8 文本，带 BOM 也可以导入。</span>
-                    <span
+                    <textarea
+                      id="library-content"
+                      rows={10}
+                      value={form.content}
+                      onChange={(event) => {
+                        updateForm({ content: event.target.value })
+                        setErrors((prev) => ({ ...prev, content: undefined }))
+                      }}
+                      disabled={submitting}
+                      placeholder="粘贴你的笔记、攻略、范文或话题素材…"
+                      aria-invalid={Boolean(errors.content)}
+                      aria-describedby={errors.content ? 'library-content-error' : undefined}
                       className={cn(
-                        'tabular',
-                        contentCharCount > MATERIAL_MAX_CHARS && 'text-rose-600',
+                        fieldClass(Boolean(errors.content)),
+                        'min-h-48 py-2.5 leading-relaxed',
                       )}
+                    />
+                    <span className="mt-1 flex flex-wrap items-center justify-between gap-2 text-xs text-ink-muted">
+                      <span>支持 UTF-8 文本，带 BOM 也可以导入。</span>
+                      <span
+                        className={cn(
+                          'tabular',
+                          contentCharCount > MATERIAL_MAX_CHARS && 'text-rose-600',
+                        )}
+                      >
+                        当前 {contentCharCount} / {MATERIAL_MAX_CHARS} 字
+                      </span>
+                    </span>
+                    {errors.content && (
+                      <span
+                        id="library-content-error"
+                        className="mt-1.5 block text-xs text-rose-600"
+                      >
+                        {errors.content}
+                      </span>
+                    )}
+                  </label>
+                ) : (
+                  <div>
+                    <label
+                      className="mb-1.5 flex items-center gap-1.5 text-sm font-medium text-ink"
+                      htmlFor="library-file"
                     >
-                      当前 {contentCharCount} / {MATERIAL_MAX_CHARS} 字
+                      文件
+                      <span className="text-xs font-normal text-ink-muted">
+                        必填，单份不超过 {MATERIAL_MAX_CHARS} 字
+                      </span>
+                    </label>
+                    <input
+                      id="library-file"
+                      type="file"
+                      accept={FILE_ACCEPTS[method]}
+                      onChange={handleFileChange}
+                      disabled={submitting || fileReading}
+                      className="block w-full cursor-pointer rounded-xl border border-dashed border-line bg-slate-50/70 px-3 py-2.5 text-sm text-ink-soft file:mr-3 file:rounded-lg file:border-0 file:bg-brand-soft file:px-3 file:py-1.5 file:text-sm file:font-medium file:text-brand disabled:cursor-not-allowed disabled:opacity-70"
+                    />
+                    <span className="mt-1 flex flex-wrap items-center justify-between gap-2 text-xs text-ink-muted">
+                      <span>仅支持 UTF-8；不保留原文件，正文按纯文本保存。</span>
+                      <span className="tabular">
+                        {filePrepared
+                          ? `${filePrepared.charCount} / ${MATERIAL_MAX_CHARS} 字`
+                          : `上限 ${MATERIAL_MAX_CHARS} 字`}
+                      </span>
                     </span>
-                  </span>
-                  {errors.content && (
-                    <span id="library-content-error" className="mt-1.5 block text-xs text-rose-600">
-                      {errors.content}
-                    </span>
-                  )}
-                </label>
+                    {fileReading && (
+                      <p className="mt-1.5 text-xs text-ink-muted">正在读取并校验文件…</p>
+                    )}
+                    {file && filePrepared && !fileReading && (
+                      <p className="mt-1.5 text-xs text-ink-muted">
+                        已选择 {file.name} · {filePrepared.charCount} 字
+                      </p>
+                    )}
+                    {errors.content && (
+                      <span className="mt-1.5 block text-xs text-rose-600">{errors.content}</span>
+                    )}
+                  </div>
+                )}
 
                 <div className="grid gap-4 sm:grid-cols-2">
                   <label className="block" htmlFor="library-title">
@@ -409,7 +598,9 @@ export function LibraryPage() {
                         setErrors((prev) => ({ ...prev, title: undefined }))
                       }}
                       disabled={submitting}
-                      placeholder="留空时取正文首个非空行"
+                      placeholder={
+                        method === 'paste' ? '留空时取正文首个非空行' : '默认取文件名，可修改'
+                      }
                       aria-invalid={Boolean(errors.title)}
                       aria-describedby={errors.title ? 'library-title-error' : undefined}
                       className={cn(fieldClass(Boolean(errors.title)), 'h-11')}
@@ -457,7 +648,7 @@ export function LibraryPage() {
                             checked
                               ? 'border-brand bg-brand-soft text-brand'
                               : 'border-line bg-slate-50/70 text-ink-soft hover:border-slate-300',
-                            submitting && 'cursor-not-allowed opacity-70',
+                            (submitting || fileReading) && 'cursor-not-allowed opacity-70',
                           )}
                         >
                           <input
@@ -469,7 +660,7 @@ export function LibraryPage() {
                               updateForm({ type: type.id })
                               setErrors((prev) => ({ ...prev, type: undefined }))
                             }}
-                            disabled={submitting}
+                            disabled={submitting || fileReading}
                             className="mt-1 h-4 w-4 accent-brand"
                           />
                           <span className="min-w-0">
@@ -488,11 +679,20 @@ export function LibraryPage() {
                 </fieldset>
 
                 <div className="flex flex-wrap items-center gap-3 pt-1">
-                  <Button type="submit" disabled={submitting}>
-                    {submitting ? '导入中…' : '导入资料'}
+                  <Button
+                    type="submit"
+                    disabled={
+                      submitting || fileReading || (method !== 'paste' && !filePrepared)
+                    }
+                  >
+                    {fileReading ? '读取中…' : submitting ? '导入中…' : '导入资料'}
                   </Button>
                   <span className="text-xs text-ink-muted">
-                    {submitting ? '正在校验并写入，请稍候…' : '失败时已填写的内容会保留，修正后可直接重试。'}
+                    {fileReading
+                      ? '正在读取并校验文件…'
+                      : submitting
+                        ? '正在校验并写入，请稍候…'
+                        : '失败时已填写的内容会保留，修正后可直接重试。'}
                   </span>
                 </div>
               </form>
