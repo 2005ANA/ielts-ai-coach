@@ -51,6 +51,7 @@ export const USER_ERROR_MESSAGES = {
   recentAttempt: '加载练习记录失败，请稍后重试',
   loadQuota: '加载今日 AI 额度失败，请稍后重试',
   loadMaterials: '加载资料库失败，请稍后重试',
+  loadVocabEntries: '加载词条失败，请稍后重试',
   adminLoad: '加载题库列表失败，请稍后重试',
   adminOverview: '加载用户与用量失败，请稍后重试',
   adminImport: '导入失败，请稍后重试',

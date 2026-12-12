@@ -50,6 +50,11 @@ export const MATERIAL_IMPORT_MESSAGES: Record<string, string> = {
   file_read_failed: '读取文件失败，请重试',
   file_missing: '请先选择文件',
   hash_unavailable: '当前浏览器无法计算内容校验值，请换用最新版浏览器',
+  csv_missing_header: 'CSV 缺少表头：第一行必须是列名，且至少包含 term',
+  csv_missing_term: 'CSV 表头缺少 term 列（至少需要 term，可选 translation / example / tag）',
+  csv_too_many_rows: 'CSV 数据行超过单份 5000 行上限',
+  csv_empty: 'CSV 没有数据行，表头下方至少需要一行词条',
+  csv_row_invalid: 'CSV 有非法行，请按提示修正后重试',
 }
 
 /** 只认自有键，避免 reason 为 toString 等原型属性时误判为已知 reason。 */
@@ -130,17 +135,18 @@ export function prepareMaterialText(raw: string): PreparedTextResult {
   return { ok: true, text, charCount }
 }
 
-export type MaterialFileKind = 'txt' | 'md'
+export type MaterialFileKind = 'txt' | 'md' | 'csv'
 
 /** 只按扩展名判断，accept 属性只是建议，用户仍可能选到别的文件。 */
 export function materialFileKind(fileName: string): MaterialFileKind | null {
   if (/\.txt$/i.test(fileName.trim())) return 'txt'
   if (/\.md$/i.test(fileName.trim())) return 'md'
+  if (/\.csv$/i.test(fileName.trim())) return 'csv'
   return null
 }
 
 /**
- * txt / md 适配器：字节级 UTF-8 校验后交给共用的纯文本准备。
+ * txt / md / csv 适配器：字节级 UTF-8 校验后交给共用的纯文本准备。
  * 文件口径的文案只在这里用 message 参数覆盖，不改全局 reason 映射。
  */
 export async function readMaterialFile(file: File): Promise<PreparedTextResult> {
@@ -199,9 +205,9 @@ export function defaultMaterialTitle(text: string): string {
   return chars.length > 40 ? chars.slice(0, 40).join('') : firstLine
 }
 
-/** 文件名去掉 .txt / .md 扩展名作为默认标题；超长按码点截断而不是拒绝。 */
+/** 文件名去掉 .txt / .md / .csv 扩展名作为默认标题；超长按码点截断而不是拒绝。 */
 export function defaultFileTitle(fileName: string): string {
-  const stem = normalizeMaterialTitle(fileName.trim().replace(/\.(txt|md)$/i, ''))
+  const stem = normalizeMaterialTitle(fileName.trim().replace(/\.(txt|md|csv)$/i, ''))
   if (!stem) return '未命名资料'
 
   const chars = Array.from(stem)

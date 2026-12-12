@@ -3,13 +3,24 @@ import type {
   MaterialDraft,
   MaterialImportErrorCode,
   MaterialImportResult,
+  VocabEntry,
+  VocabImportResult,
+  VocabImportStats,
 } from '../types'
 import { USER_ERROR_MESSAGES } from '../lib/api'
-import { mapMaterialRow, type MaterialRow } from '../lib/mappers'
+import {
+  mapMaterialRow,
+  mapVocabEntryRow,
+  type MaterialRow,
+  type VocabEntryRow,
+} from '../lib/mappers'
 import { hasMaterialReason, materialFailure } from '../lib/materialImport'
 import { supabase } from '../lib/supabase'
 
 const MATERIAL_COLUMNS = 'id, user_id, type, title, tags, char_count, created_at, updated_at'
+
+const VOCAB_ENTRY_COLUMNS =
+  'id, user_id, source_material_id, term, normalized_term, translation, example, tag, created_at, updated_at'
 
 const UNREADABLE_RESULT = '导入失败：服务端返回了无法识别的结果'
 
@@ -99,4 +110,144 @@ export async function importMaterial(
   }
 
   return { ok: true, material, sameTitle: result.sameTitle === true }
+}
+
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null
+
+const isCount = (value: unknown): value is number =>
+  typeof value === 'number' && Number.isInteger(value) && value >= 0
+
+/**
+ * 列表页一次拿全部 vocab 类型资料的词条数。
+ * RPC 是 security definer，内部再校验 auth.uid() 与 p_user_id 一致。
+ */
+export async function fetchVocabEntryCounts(userId: string): Promise<Record<string, number>> {
+  const { data, error } = await supabase.rpc('list_vocab_entry_counts', {
+    p_user_id: userId,
+  })
+
+  if (error) {
+    console.error('加载词条数失败：', error.message)
+    throw new Error(USER_ERROR_MESSAGES.loadMaterials)
+  }
+
+  if (!Array.isArray(data)) {
+    console.error('加载词条数失败：服务端返回了无法识别的结果')
+    throw new Error(USER_ERROR_MESSAGES.loadMaterials)
+  }
+
+  const counts: Record<string, number> = {}
+  for (const row of data as unknown[]) {
+    if (!isRecord(row) || typeof row.material_id !== 'string') continue
+
+    const raw = row.entry_count
+    const count =
+      typeof raw === 'number' ? raw : typeof raw === 'string' ? Number(raw) : Number.NaN
+
+    if (!Number.isInteger(count) || count < 0) continue
+    counts[row.material_id] = count
+  }
+
+  return counts
+}
+
+/** 按来源查看词条；RLS 已限制本人可见，这里再校验 user_id 与来源归属。 */
+export async function fetchVocabEntries(
+  userId: string,
+  materialId: string,
+): Promise<VocabEntry[]> {
+  const { data, error } = await supabase
+    .from('vocab_entries')
+    .select(VOCAB_ENTRY_COLUMNS)
+    .eq('user_id', userId)
+    .eq('source_material_id', materialId)
+    .order('term', { ascending: true })
+    .returns<VocabEntryRow[]>()
+
+  if (error) {
+    console.error('加载词条失败：', error.message)
+    throw new Error(USER_ERROR_MESSAGES.loadVocabEntries)
+  }
+
+  const entries: VocabEntry[] = []
+  for (const row of data ?? []) {
+    const entry = mapVocabEntryRow(row)
+    if (entry && entry.userId === userId && entry.sourceMaterialId === materialId) {
+      entries.push(entry)
+    }
+  }
+
+  return entries
+}
+
+const readVocabStats = (value: unknown): VocabImportStats | null => {
+  if (!isRecord(value) || !isCount(value.inserted) || !isCount(value.updated)) return null
+
+  const total = isCount(value.total) ? value.total : value.inserted + value.updated
+  return { inserted: value.inserted, updated: value.updated, total }
+}
+
+/**
+ * 词表 CSV 写入走 import_vocab_csv RPC：服务端在同一事务内解析、校验、查重、
+ * 限额并写入资料与词条；任意一行非法时整份回滚。
+ * 服务端返回的动态 message（带行号）必须透传，不能被静态 reason 文案覆盖。
+ */
+export async function importVocabCsv(
+  userId: string,
+  draft: MaterialDraft,
+): Promise<VocabImportResult> {
+  if (draft.type !== 'vocab') {
+    return materialFailure('invalid_input', 'invalid_type')
+  }
+
+  const { data, error } = await supabase.rpc('import_vocab_csv', {
+    p_user_id: userId,
+    p_title: draft.title,
+    p_tags: draft.tags,
+    p_content: draft.content,
+    p_content_hash: draft.contentHash,
+  })
+
+  if (error) {
+    console.error('导入词表失败：', error.message)
+    if (error.code === '23505') {
+      return materialFailure('duplicate', 'duplicate_content')
+    }
+    return materialFailure('network_error', null, '导入失败，请稍后重试')
+  }
+
+  const envelope: unknown = data
+  if (!isRecord(envelope)) {
+    return materialFailure('unknown', null, UNREADABLE_RESULT)
+  }
+
+  if (envelope.ok === false) {
+    const code = toErrorCode(envelope.error)
+    const reason = typeof envelope.reason === 'string' ? envelope.reason : null
+    const serverMessage =
+      typeof envelope.message === 'string' && envelope.message ? envelope.message : undefined
+    return materialFailure(code, reason, serverMessage)
+  }
+
+  if (envelope.ok !== true) {
+    return materialFailure('unknown', null, UNREADABLE_RESULT)
+  }
+
+  const material = mapMaterialRow(envelope.material)
+  if (!material || material.userId !== userId) {
+    return materialFailure('unknown', null, '导入失败：服务端返回了无法识别的资料')
+  }
+
+  const vocab = readVocabStats(envelope.vocab)
+  if (!vocab) {
+    return materialFailure('unknown', null, '导入失败：服务端返回了无法识别的词条统计')
+  }
+
+  return {
+    ok: true,
+    material,
+    sameTitle: envelope.sameTitle === true,
+    vocab,
+  }
 }

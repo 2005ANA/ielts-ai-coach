@@ -292,3 +292,38 @@ export type MaterialDraftResult =
 export type MaterialImportResult =
   | { ok: true; material: Material; sameTitle: boolean }
   | MaterialImportFailure
+
+/** 词库中的一条词条；来源是导入时生成的词表资料。 */
+export interface VocabEntry {
+  id: string
+  userId: string
+  sourceMaterialId: string
+  term: string
+  normalizedTerm: string
+  translation: string
+  example: string
+  tag: string
+  createdAt: string
+  updatedAt: string
+}
+
+/** CSV 解析后的一行；line 是记录在文件中的起始物理行号（1 起）。 */
+export interface VocabCsvRow {
+  line: number
+  term: string
+  normalizedTerm: string
+  translation: string
+  example: string
+  tag: string
+}
+
+/** 服务端按去重后的唯一 term 统计：inserted + updated = total。 */
+export interface VocabImportStats {
+  inserted: number
+  updated: number
+  total: number
+}
+
+export type VocabImportResult =
+  | { ok: true; material: Material; sameTitle: boolean; vocab: VocabImportStats }
+  | MaterialImportFailure

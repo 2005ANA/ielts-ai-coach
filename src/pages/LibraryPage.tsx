@@ -4,6 +4,7 @@ import {
   BookOpen,
   CheckCircle2,
   ClipboardPaste,
+  Eye,
   FileText,
   FileType,
   Plus,
@@ -18,9 +19,16 @@ import type {
   MaterialImportFailure,
   MaterialPreparedText,
   MaterialType,
+  VocabEntry,
 } from '../types'
 import { useAuth } from '../context/AuthContext'
-import { fetchMaterials, importMaterial } from '../data/materials'
+import {
+  fetchMaterials,
+  fetchVocabEntries,
+  fetchVocabEntryCounts,
+  importMaterial,
+  importVocabCsv,
+} from '../data/materials'
 import { toUserMessage } from '../lib/api'
 import { cn } from '../lib/cn'
 import { formatDate } from '../lib/format'
@@ -40,6 +48,11 @@ import {
   readMaterialFile,
 } from '../lib/materialImport'
 import {
+  readVocabCsvFile,
+  VOCAB_MAX_ROWS,
+  type ParsedVocabCsv,
+} from '../lib/vocabCsv'
+import {
   hasActiveFilters,
   MaterialFilterBar,
   type MaterialTypeFilter,
@@ -49,6 +62,7 @@ import { Badge } from '../components/ui/Badge'
 import { Button } from '../components/ui/Button'
 import { Card } from '../components/ui/Card'
 import { EmptyState } from '../components/ui/EmptyState'
+import { Modal } from '../components/ui/Modal'
 
 interface MaterialFormState {
   type: MaterialType | ''
@@ -66,7 +80,7 @@ const emptyForm = (): MaterialFormState => ({
   content: '',
 })
 
-type ImportMethod = 'paste' | 'txt' | 'md'
+type ImportMethod = 'paste' | 'txt' | 'md' | 'csv'
 
 const IMPORT_METHODS = [
   {
@@ -92,9 +106,9 @@ const IMPORT_METHODS = [
   },
   {
     id: 'csv',
-    method: null,
+    method: 'csv',
     label: '词表 CSV',
-    description: '按表头导入词汇，整份校验后入库',
+    description: '按表头导入词汇，整份校验后原子入库',
     icon: Sheet,
   },
 ] as const
@@ -103,11 +117,13 @@ const METHOD_LABELS: Record<ImportMethod, string> = {
   paste: '粘贴文本',
   txt: 'txt 文件',
   md: 'md 文件',
+  csv: '词表 CSV',
 }
 
 const FILE_ACCEPTS: Record<Exclude<ImportMethod, 'paste'>, string> = {
   txt: '.txt,text/plain',
   md: '.md,text/markdown',
+  csv: '.csv,text/csv',
 }
 
 const failureField = (reason: string | null): keyof FieldErrors | null => {
@@ -123,6 +139,7 @@ const failureField = (reason: string | null): keyof FieldErrors | null => {
   ) {
     return 'content'
   }
+  if (reason?.startsWith('csv_')) return 'content'
   return null
 }
 
@@ -135,6 +152,13 @@ const fieldClass = (invalid: boolean) =>
 interface Notice {
   tone: 'success' | 'warn'
   text: string
+}
+
+/** CSV 读取成功后保留解析结果，打开词条弹窗与提交都复用它。 */
+interface CsvPrepared {
+  text: string
+  charCount: number
+  parsed: ParsedVocabCsv
 }
 
 export function LibraryPage() {
@@ -153,6 +177,7 @@ export function LibraryPage() {
   const [form, setForm] = useState<MaterialFormState>(emptyForm)
   const [file, setFile] = useState<File | null>(null)
   const [filePrepared, setFilePrepared] = useState<MaterialPreparedText | null>(null)
+  const [csvPrepared, setCsvPrepared] = useState<CsvPrepared | null>(null)
   const [fileReading, setFileReading] = useState(false)
   const [errors, setErrors] = useState<FieldErrors>({})
   const [submitting, setSubmitting] = useState(false)
@@ -161,6 +186,14 @@ export function LibraryPage() {
   const submittingRef = useRef(false)
   const fileReadSeq = useRef(0)
   const autoFileTitleRef = useRef('')
+
+  const [entryCounts, setEntryCounts] = useState<Record<string, number>>({})
+  const [entryCountsFailed, setEntryCountsFailed] = useState(false)
+  const [viewingMaterial, setViewingMaterial] = useState<Material | null>(null)
+  const [entries, setEntries] = useState<VocabEntry[]>([])
+  const [entriesLoading, setEntriesLoading] = useState(false)
+  const [entriesError, setEntriesError] = useState('')
+  const entriesSeq = useRef(0)
 
   useEffect(() => {
     if (!user) {
@@ -183,6 +216,17 @@ export function LibraryPage() {
       })
       .finally(() => {
         if (active) setLoading(false)
+      })
+
+    // 词条数只影响词表卡片上的角标，失败时不阻断资料列表。
+    void fetchVocabEntryCounts(user.id)
+      .then((counts) => {
+        if (!active) return
+        setEntryCounts(counts)
+        setEntryCountsFailed(false)
+      })
+      .catch(() => {
+        if (active) setEntryCountsFailed(true)
       })
 
     return () => {
@@ -210,6 +254,7 @@ export function LibraryPage() {
     fileReadSeq.current += 1
     setFile(null)
     setFilePrepared(null)
+    setCsvPrepared(null)
     setFileReading(false)
   }
 
@@ -221,6 +266,9 @@ export function LibraryPage() {
   const openForm = (nextMethod: ImportMethod = 'paste') => {
     setMethod(nextMethod)
     setFormOpen(true)
+    if (nextMethod === 'csv') {
+      setForm((prev) => ({ ...prev, type: 'vocab' }))
+    }
     resetFeedback()
   }
 
@@ -235,9 +283,25 @@ export function LibraryPage() {
   const switchMethod = (nextMethod: ImportMethod) => {
     if (submitting || fileReading || nextMethod === method) return
     setMethod(nextMethod)
-    setForm((prev) => ({ ...prev, title: '', content: '' }))
+    setForm((prev) => ({
+      ...prev,
+      title: '',
+      content: '',
+      type: nextMethod === 'csv' ? 'vocab' : prev.type,
+    }))
     resetFile()
     resetFeedback()
+  }
+
+  /** 标题只跟随文件默认值时自动更新，用户手动改过就保留。 */
+  const applyFileTitle = (fileName: string) => {
+    const nextTitle = defaultFileTitle(fileName)
+    setForm((prev) => {
+      const current = prev.title.trim()
+      const followsFile = !current || current === autoFileTitleRef.current
+      return { ...prev, title: followsFile ? nextTitle : prev.title }
+    })
+    autoFileTitleRef.current = nextTitle
   }
 
   /** 异步读取只接受最后一次结果，快速换文件时旧结果直接丢弃。 */
@@ -259,6 +323,25 @@ export function LibraryPage() {
     setSubmitError('')
 
     try {
+      if (method === 'csv') {
+        const prepared = await readVocabCsvFile(selected)
+        if (seq !== fileReadSeq.current) return
+
+        if (!prepared.ok) {
+          setFile(null)
+          setFilePrepared(null)
+          setCsvPrepared(null)
+          applyFailure(prepared)
+          return
+        }
+
+        setFile(selected)
+        setFilePrepared({ text: prepared.text, charCount: prepared.charCount })
+        setCsvPrepared(prepared)
+        applyFileTitle(selected.name)
+        return
+      }
+
       const prepared = await readMaterialFile(selected)
       if (seq !== fileReadSeq.current) return
 
@@ -269,15 +352,9 @@ export function LibraryPage() {
         return
       }
 
-      const nextTitle = defaultFileTitle(selected.name)
       setFile(selected)
       setFilePrepared(prepared)
-      setForm((prev) => {
-        const current = prev.title.trim()
-        const followsFile = !current || current === autoFileTitleRef.current
-        return { ...prev, title: followsFile ? nextTitle : prev.title }
-      })
-      autoFileTitleRef.current = nextTitle
+      applyFileTitle(selected.name)
     } finally {
       if (seq === fileReadSeq.current) setFileReading(false)
     }
@@ -292,6 +369,16 @@ export function LibraryPage() {
     return finalizeMaterialDraft({ type: form.type, title, tags: form.tags }, filePrepared)
   }
 
+  /** CSV 固定按词表保存，资料类型不需要用户再选。 */
+  const prepareCsvDraft = async (): Promise<MaterialDraftResult> => {
+    if (!csvPrepared) {
+      return materialFailure('invalid_input', 'file_missing')
+    }
+
+    const title = form.title.trim() || (file ? defaultFileTitle(file.name) : '')
+    return finalizeMaterialDraft({ type: 'vocab', title, tags: form.tags }, csvPrepared)
+  }
+
   const applyFailure = (failure: MaterialImportFailure) => {
     const field = failureField(failure.reason)
     if (field) {
@@ -299,6 +386,57 @@ export function LibraryPage() {
     } else {
       setSubmitError(failure.message)
     }
+  }
+
+  /** 导入成功后的公共收尾：新资料置顶、清筛选、关表单、清文件与提示。 */
+  const applyImportedMaterial = (material: Material) => {
+    setMaterials((prev) => {
+      const rest = prev.filter((item) => item.id !== material.id)
+      return [material, ...rest]
+    })
+    resetFilters()
+    setForm(emptyForm())
+    setFormOpen(false)
+    resetFile()
+    resetFeedback()
+  }
+
+  const openEntries = (material: Material) => {
+    setViewingMaterial(material)
+    setEntries([])
+    setEntriesError('')
+    setEntriesLoading(true)
+
+    const userId = user?.id
+    if (!userId) {
+      setEntriesLoading(false)
+      setEntriesError('登录状态已失效，请重新登录后再查看词条')
+      return
+    }
+
+    const seq = entriesSeq.current + 1
+    entriesSeq.current = seq
+
+    void fetchVocabEntries(userId, material.id)
+      .then((items) => {
+        if (seq !== entriesSeq.current) return
+        setEntries(items)
+      })
+      .catch((cause: unknown) => {
+        if (seq !== entriesSeq.current) return
+        setEntriesError(toUserMessage(cause, 'loadVocabEntries'))
+      })
+      .finally(() => {
+        if (seq === entriesSeq.current) setEntriesLoading(false)
+      })
+  }
+
+  const closeEntries = () => {
+    entriesSeq.current += 1
+    setViewingMaterial(null)
+    setEntries([])
+    setEntriesError('')
+    setEntriesLoading(false)
   }
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
@@ -318,9 +456,43 @@ export function LibraryPage() {
 
     try {
       const prepared =
-        method === 'paste' ? await buildMaterialDraft(form) : await prepareFileDraft()
+        method === 'paste'
+          ? await buildMaterialDraft(form)
+          : method === 'csv'
+            ? await prepareCsvDraft()
+            : await prepareFileDraft()
       if (!prepared.ok) {
         applyFailure(prepared)
+        return
+      }
+
+      if (method === 'csv') {
+        const result = await importVocabCsv(userId, prepared.draft)
+        if (!result.ok) {
+          applyFailure(result)
+          return
+        }
+
+        applyImportedMaterial(result.material)
+
+        const { inserted, updated, total } = result.vocab
+        setEntryCounts((prev) => ({ ...prev, [result.material.id]: total }))
+        // 后台刷新其他词表资料的数量；失败已经 console.error，不影响本次导入结果。
+        void fetchVocabEntryCounts(userId)
+          .then((counts) => setEntryCounts(counts))
+          .catch(() => undefined)
+
+        const base =
+          updated > 0
+            ? `已导入 ${total} 个词条：新增 ${inserted} 个，已覆盖 ${updated} 个已有词条`
+            : `已导入 ${total} 个词条：新增 ${inserted} 个`
+
+        setNotice({
+          tone: result.sameTitle ? 'warn' : 'success',
+          text: result.sameTitle
+            ? `${base}；已存在同名资料「${result.material.title}」`
+            : base,
+        })
         return
       }
 
@@ -330,15 +502,7 @@ export function LibraryPage() {
         return
       }
 
-      setMaterials((prev) => {
-        const rest = prev.filter((item) => item.id !== result.material.id)
-        return [result.material, ...rest]
-      })
-      resetFilters()
-      setForm(emptyForm())
-      setFormOpen(false)
-      resetFile()
-      resetFeedback()
+      applyImportedMaterial(result.material)
       setNotice({
         tone: result.sameTitle ? 'warn' : 'success',
         text: result.sameTitle
@@ -375,7 +539,7 @@ export function LibraryPage() {
       <PageHeader
         eyebrow="Study Library"
         title="资料库"
-        description="把方法攻略、范文、话题素材、词表与错题笔记集中到这里。四种导入方式共用同一条导入管线，本期开放粘贴文本与 txt / md 文件导入。"
+        description="四种导入方式共用同一条导入管线，支持粘贴文本、txt / md 文件与词表 CSV；词表 CSV 会整份校验后原子入库。"
         actions={
           hasMaterials && !formOpen ? (
             <Button size="sm" onClick={() => openForm()}>
@@ -438,33 +602,19 @@ export function LibraryPage() {
               <div className="mt-4 grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
                 {IMPORT_METHODS.map((item) => {
                   const Icon = item.icon
-                  const available = item.method !== null
                   return (
                     <button
                       key={item.id}
                       type="button"
-                      disabled={!available}
-                      onClick={() => {
-                        const nextMethod = item.method
-                        if (nextMethod) openForm(nextMethod)
-                      }}
-                      className={cn(
-                        'rounded-2xl border border-line bg-white/70 px-3 py-3 text-left transition-colors',
-                        available
-                          ? 'hover:border-brand hover:bg-brand-soft/40'
-                          : 'cursor-not-allowed opacity-70',
-                      )}
+                      onClick={() => openForm(item.method)}
+                      className="rounded-2xl border border-line bg-white/70 px-3 py-3 text-left transition-colors hover:border-brand hover:bg-brand-soft/40"
                     >
                       <div className="flex items-center justify-between gap-2">
                         <span className="flex items-center gap-1.5 text-sm font-medium text-ink">
                           <Icon size={15} className="text-ink-muted" />
                           {item.label}
                         </span>
-                        {available ? (
-                          <Badge tone="brand">本期开放</Badge>
-                        ) : (
-                          <Badge tone="neutral">即将开放</Badge>
-                        )}
+                        <Badge tone="brand">本期开放</Badge>
                       </div>
                       <p className="mt-1 text-xs leading-relaxed text-ink-muted">
                         {item.description}
@@ -485,15 +635,19 @@ export function LibraryPage() {
                       <ClipboardPaste size={16} className="text-ink-muted" />
                     ) : method === 'txt' ? (
                       <FileText size={16} className="text-ink-muted" />
-                    ) : (
+                    ) : method === 'md' ? (
                       <FileType size={16} className="text-ink-muted" />
+                    ) : (
+                      <Sheet size={16} className="text-ink-muted" />
                     )}
-                    {METHOD_LABELS[method]}导入
+                    {method === 'csv' ? '导入词表' : `${METHOD_LABELS[method]}导入`}
                   </h2>
                   <p className="mt-0.5 text-xs text-ink-muted">
                     {method === 'paste'
                       ? '内容会先规范化再保存：去掉开头 BOM、统一换行、去掉首尾空白。'
-                      : '文件会先做字节级 UTF-8 校验；Markdown 标记原样保存，不渲染、不剥离。'}
+                      : method === 'csv'
+                        ? 'CSV 首行必须是表头，至少包含 term 列；整份校验通过后才会写入资料与词条。'
+                        : '文件会先做字节级 UTF-8 校验；Markdown 标记原样保存，不渲染、不剥离。'}
                   </p>
                 </div>
                 <Button
@@ -507,7 +661,7 @@ export function LibraryPage() {
               </div>
 
               <div role="group" aria-label="导入方式" className="mt-4 flex flex-wrap gap-2">
-                {(['paste', 'txt', 'md'] as const).map((item) => (
+                {(['paste', 'txt', 'md', 'csv'] as const).map((item) => (
                   <button
                     key={item}
                     type="button"
@@ -591,7 +745,9 @@ export function LibraryPage() {
                     >
                       文件
                       <span className="text-xs font-normal text-ink-muted">
-                        必填，单份不超过 {MATERIAL_MAX_CHARS} 字
+                        {method === 'csv'
+                          ? `必填，单份不超过 ${VOCAB_MAX_ROWS} 行`
+                          : `必填，单份不超过 ${MATERIAL_MAX_CHARS} 字`}
                       </span>
                     </label>
                     <input
@@ -603,17 +759,35 @@ export function LibraryPage() {
                       className="block w-full cursor-pointer rounded-xl border border-dashed border-line bg-slate-50/70 px-3 py-2.5 text-sm text-ink-soft file:mr-3 file:rounded-lg file:border-0 file:bg-brand-soft file:px-3 file:py-1.5 file:text-sm file:font-medium file:text-brand disabled:cursor-not-allowed disabled:opacity-70"
                     />
                     <span className="mt-1 flex flex-wrap items-center justify-between gap-2 text-xs text-ink-muted">
-                      <span>仅支持 UTF-8；不保留原文件，正文按纯文本保存。</span>
+                      <span>
+                        仅支持 UTF-8；
+                        {method === 'csv'
+                          ? '不保留原文件，词条与资料一起入库。'
+                          : '不保留原文件，正文按纯文本保存。'}
+                      </span>
                       <span className="tabular">
-                        {filePrepared
-                          ? `${filePrepared.charCount} / ${MATERIAL_MAX_CHARS} 字`
-                          : `上限 ${MATERIAL_MAX_CHARS} 字`}
+                        {method === 'csv'
+                          ? `上限 ${VOCAB_MAX_ROWS} 行`
+                          : filePrepared
+                            ? `${filePrepared.charCount} / ${MATERIAL_MAX_CHARS} 字`
+                            : `上限 ${MATERIAL_MAX_CHARS} 字`}
                       </span>
                     </span>
+                    {method === 'csv' && (
+                      <p className="mt-1.5 text-xs text-ink-muted">
+                        首行表头需包含 term，可选 translation / example / tag。
+                      </p>
+                    )}
                     {fileReading && (
                       <p className="mt-1.5 text-xs text-ink-muted">正在读取并校验文件…</p>
                     )}
-                    {file && filePrepared && !fileReading && (
+                    {file && filePrepared && csvPrepared && !fileReading && method === 'csv' && (
+                      <p className="mt-1.5 text-xs text-ink-muted">
+                        已选择 {file.name} · 有效数据 {csvPrepared.parsed.rowCount} 行 · 去重后{' '}
+                        {csvPrepared.parsed.uniqueCount} 个词条
+                      </p>
+                    )}
+                    {file && filePrepared && !fileReading && method !== 'csv' && (
                       <p className="mt-1.5 text-xs text-ink-muted">
                         已选择 {file.name} · {filePrepared.charCount} 字
                       </p>
@@ -676,6 +850,17 @@ export function LibraryPage() {
                   </label>
                 </div>
 
+                {method === 'csv' ? (
+                  <div className="rounded-xl border border-line bg-slate-50/70 px-3 py-2.5">
+                    <p className="text-sm font-medium text-ink">
+                      资料类型：词表{' '}
+                      <span className="text-xs font-normal text-ink-muted">CSV 固定</span>
+                    </p>
+                    <p className="mt-0.5 text-xs leading-relaxed text-ink-muted">
+                      CSV 导入固定保存为词表资料，导入后可在资料卡片上查看词条。
+                    </p>
+                  </div>
+                ) : (
                 <fieldset>
                   <legend className="mb-1.5 text-sm font-medium text-ink">
                     资料类型 <span className="text-xs font-normal text-ink-muted">必选</span>
@@ -720,6 +905,7 @@ export function LibraryPage() {
                     <span className="mt-1.5 block text-xs text-rose-600">{errors.type}</span>
                   )}
                 </fieldset>
+                )}
 
                 <div className="flex flex-wrap items-center gap-3 pt-1">
                   <Button
@@ -728,7 +914,7 @@ export function LibraryPage() {
                       submitting || fileReading || (method !== 'paste' && !filePrepared)
                     }
                   >
-                    {fileReading ? '读取中…' : submitting ? '导入中…' : '导入资料'}
+                    {fileReading ? '读取中…' : submitting ? '导入中…' : method === 'csv' ? '导入词条' : '导入资料'}
                   </Button>
                   <span className="text-xs text-ink-muted">
                     {fileReading
@@ -786,6 +972,23 @@ export function LibraryPage() {
                                 ))}
                               </div>
                             )}
+                            {material.type === 'vocab' && (
+                              <div className="mt-1.5 flex flex-wrap items-center gap-2 text-xs text-ink-muted">
+                                <span className="tabular">
+                                  {entryCountsFailed
+                                    ? '词条数暂不可用'
+                                    : `${entryCounts[material.id] ?? 0} 个词条`}
+                                </span>
+                                <Button
+                                  variant="secondary"
+                                  size="sm"
+                                  onClick={() => openEntries(material)}
+                                >
+                                  <Eye size={14} />
+                                  查看词条
+                                </Button>
+                              </div>
+                            )}
                           </div>
                           <div className="shrink-0 text-right text-xs text-ink-muted">
                             <p className="tabular">{material.charCount} 字</p>
@@ -816,6 +1019,57 @@ export function LibraryPage() {
           )}
         </>
       )}
+
+      <Modal
+        open={viewingMaterial !== null}
+        onClose={closeEntries}
+        title={viewingMaterial ? `词条 · ${viewingMaterial.title}` : '词条'}
+        description={
+          viewingMaterial
+            ? `来源：${viewingMaterial.title}${entriesLoading ? '' : ` · ${entries.length} 个词条`}`
+            : undefined
+        }
+        className="max-w-2xl"
+        footer={
+          <Button variant="secondary" onClick={closeEntries}>
+            关闭
+          </Button>
+        }
+      >
+        {entriesLoading ? (
+          <p className="py-6 text-center text-sm text-ink-muted">正在读取词条…</p>
+        ) : entriesError ? (
+          <div
+            role="alert"
+            className="flex items-start gap-2 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2.5 text-sm text-rose-700"
+          >
+            <AlertCircle size={16} className="mt-0.5 shrink-0" />
+            <span>{entriesError}</span>
+          </div>
+        ) : entries.length === 0 ? (
+          <p className="py-6 text-center text-sm text-ink-muted">这份资料下还没有词条。</p>
+        ) : (
+          <ul className="max-h-[60vh] space-y-2 overflow-y-auto pr-1">
+            {entries.map((entry) => (
+              <li
+                key={entry.id}
+                className="rounded-xl border border-line bg-slate-50/60 px-3 py-2.5"
+              >
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-sm font-medium text-ink">{entry.term}</span>
+                  {entry.tag && <Badge tone="neutral">{entry.tag}</Badge>}
+                </div>
+                {entry.translation && (
+                  <p className="mt-1 text-sm text-ink-soft">{entry.translation}</p>
+                )}
+                {entry.example && (
+                  <p className="mt-1 text-xs leading-relaxed text-ink-muted">{entry.example}</p>
+                )}
+              </li>
+            ))}
+          </ul>
+        )}
+      </Modal>
     </div>
   )
 }

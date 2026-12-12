@@ -11,6 +11,7 @@ import type {
   SpeakingTopic,
   StudyGoal,
   SubjectId,
+  VocabEntry,
   WritingTaskPrompt,
 } from '../types'
 import { subjects } from '../data/subjects'
@@ -465,6 +466,51 @@ export function mapMaterialRow(value: unknown): Material | null {
       ? value.tags.filter((tag): tag is string => typeof tag === 'string')
       : [],
     charCount: value.char_count,
+    createdAt: value.created_at,
+    updatedAt: value.updated_at,
+  }
+}
+
+export interface VocabEntryRow {
+  id: string
+  user_id: string
+  source_material_id: string
+  term: string
+  normalized_term: string
+  translation: string
+  example: string
+  tag: string
+  created_at: string
+  updated_at: string
+}
+
+/** 词条行校验；user_id 与 source_material_id 的归属由调用处二次校验。 */
+export function mapVocabEntryRow(value: unknown): VocabEntry | null {
+  if (!isMaterialRecord(value)) return null
+  if (
+    typeof value.id !== 'string' ||
+    typeof value.user_id !== 'string' ||
+    typeof value.source_material_id !== 'string' ||
+    typeof value.term !== 'string' ||
+    typeof value.normalized_term !== 'string' ||
+    typeof value.translation !== 'string' ||
+    typeof value.example !== 'string' ||
+    typeof value.tag !== 'string' ||
+    typeof value.created_at !== 'string' ||
+    typeof value.updated_at !== 'string'
+  ) {
+    return null
+  }
+
+  return {
+    id: value.id,
+    userId: value.user_id,
+    sourceMaterialId: value.source_material_id,
+    term: value.term,
+    normalizedTerm: value.normalized_term,
+    translation: value.translation,
+    example: value.example,
+    tag: value.tag,
     createdAt: value.created_at,
     updatedAt: value.updated_at,
   }
