@@ -34,7 +34,10 @@ export const MATERIAL_TYPE_LABELS: Record<MaterialType, string> = {
   mistake: '错题笔记',
 }
 
-/** reason 是前端派生行为与展示文案的唯一依据，服务端 message 只在未知 reason 时兜底。 */
+/**
+ * reason 是前端派生行为与展示文案的唯一依据，服务端 message 只在未知 reason 时兜底。
+ * 例外：词表 CSV 导入会让服务端按行号生成动态 message（见 importVocabCsv），必须原样透传。
+ */
 export const MATERIAL_IMPORT_MESSAGES: Record<string, string> = {
   unauthorized: '请先登录后再导入资料',
   invalid_type: '请选择资料类型',

@@ -152,30 +152,45 @@ export async function fetchVocabEntryCounts(userId: string): Promise<Record<stri
   return counts
 }
 
-/** 按来源查看词条；RLS 已限制本人可见，这里再校验 user_id 与来源归属。 */
+const VOCAB_ENTRY_PAGE_SIZE = 1000
+const VOCAB_ENTRY_MAX_PAGES = 10
+
+/**
+ * 按来源查看词条；RLS 已限制本人可见，这里再校验 user_id 与来源归属。
+ * PostgREST 单次返回行数有上限，这里分页取全量，保证弹窗计数与 RPC 统计一致。
+ */
 export async function fetchVocabEntries(
   userId: string,
   materialId: string,
 ): Promise<VocabEntry[]> {
-  const { data, error } = await supabase
-    .from('vocab_entries')
-    .select(VOCAB_ENTRY_COLUMNS)
-    .eq('user_id', userId)
-    .eq('source_material_id', materialId)
-    .order('term', { ascending: true })
-    .returns<VocabEntryRow[]>()
-
-  if (error) {
-    console.error('加载词条失败：', error.message)
-    throw new Error(USER_ERROR_MESSAGES.loadVocabEntries)
-  }
-
   const entries: VocabEntry[] = []
-  for (const row of data ?? []) {
-    const entry = mapVocabEntryRow(row)
-    if (entry && entry.userId === userId && entry.sourceMaterialId === materialId) {
-      entries.push(entry)
+
+  for (let page = 0; page < VOCAB_ENTRY_MAX_PAGES; page += 1) {
+    const from = page * VOCAB_ENTRY_PAGE_SIZE
+    const { data, error } = await supabase
+      .from('vocab_entries')
+      .select(VOCAB_ENTRY_COLUMNS)
+      .eq('user_id', userId)
+      .eq('source_material_id', materialId)
+      .order('term', { ascending: true })
+      .order('id', { ascending: true })
+      .range(from, from + VOCAB_ENTRY_PAGE_SIZE - 1)
+      .returns<VocabEntryRow[]>()
+
+    if (error) {
+      console.error('加载词条失败：', error.message)
+      throw new Error(USER_ERROR_MESSAGES.loadVocabEntries)
     }
+
+    const rows = data ?? []
+    for (const row of rows) {
+      const entry = mapVocabEntryRow(row)
+      if (entry && entry.userId === userId && entry.sourceMaterialId === materialId) {
+        entries.push(entry)
+      }
+    }
+
+    if (rows.length < VOCAB_ENTRY_PAGE_SIZE) return entries
   }
 
   return entries
