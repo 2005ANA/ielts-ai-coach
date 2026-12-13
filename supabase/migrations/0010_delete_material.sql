@@ -1,6 +1,6 @@
 -- ============================================================
 -- 0010_delete_material.sql
--- 第二幕 F15（票 06）：删除资料与词表来源。
+-- 第二幕 F14（票 06）：删除资料与词表来源。
 -- materials 的 RLS 只开放 select，写入继续走 security definer 函数。
 -- 词条级联依赖 0008 的 vocab_entries.source_material_id 外键
 -- （references materials(id) on delete cascade），本函数只删 materials 行。

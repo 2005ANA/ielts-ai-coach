@@ -1353,8 +1353,8 @@ export function LibraryPage() {
             {deletingMaterial.type === 'vocab' && (
               <p>
                 {typeof entryCounts[deletingMaterial.id] === 'number'
-                  ? `该来源下的 ${entryCounts[deletingMaterial.id]} 个词条会一并删除，其他资料与词条不受影响。`
-                  : '该来源下的词条会一并删除，其他资料与词条不受影响。'}
+                  ? `该来源下的 ${entryCounts[deletingMaterial.id]} 个词条会一并删除。`
+                  : '该来源下的词条会一并删除。'}
               </p>
             )}
             {deleteError && (
