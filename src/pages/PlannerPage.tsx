@@ -216,7 +216,7 @@ export function PlannerPage() {
   const fillingRef = useRef(false)
 
   const [planMaterials, setPlanMaterials] = useState<Material[]>([])
-  const [materialLoading, setMaterialLoading] = useState(false)
+  const [materialLoading, setMaterialLoading] = useState(true)
   const [materialError, setMaterialError] = useState('')
   const [materialVersion, setMaterialVersion] = useState(0)
   const [selectedMaterialIds, setSelectedMaterialIds] = useState<Set<string>>(() => new Set())
@@ -751,7 +751,7 @@ export function PlannerPage() {
                             <Button
                               type="button"
                               onClick={handleFillWeek}
-                              disabled={filling || (remainingToday !== null && remainingToday <= 1)}
+                              disabled={materialLoading || filling || (remainingToday !== null && remainingToday <= 1)}
                             >
                               <Sparkles size={16} className={cn(filling && 'animate-pulse')} />
                               {filling ? '生成中…' : WEEK_GENERATE_BUTTON_LABEL}
@@ -851,7 +851,7 @@ export function PlannerPage() {
                     <Button
                       type="button"
                       onClick={handleGenerate}
-                      disabled={generating || confirming || remainingToday === 0}
+                      disabled={materialLoading || generating || confirming || remainingToday === 0}
                     >
                       <Sparkles size={16} className={cn(generating && 'animate-pulse')} />
                       {generating ? '生成中…' : preview || currentPlan ? '重新生成蓝图' : '生成备考蓝图'}
@@ -944,7 +944,7 @@ export function PlannerPage() {
                           <Button
                             type="button"
                             onClick={handleConfirm}
-                            disabled={confirming || generating || remainingToday === 0}
+                            disabled={materialLoading || confirming || generating || remainingToday === 0}
                           >
                             {CONFIRM_BUTTON_LABEL}
                           </Button>

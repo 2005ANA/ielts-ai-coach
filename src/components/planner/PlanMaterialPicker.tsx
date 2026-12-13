@@ -50,7 +50,17 @@ export function PlanMaterialPicker({
   disabled,
   usage,
 }: PlanMaterialPickerProps) {
-  if (loading) return null
+  if (loading) {
+    return (
+      <Card className="p-5">
+        <h2 className="flex items-center gap-2 text-base font-semibold text-ink">
+          <BookOpen size={16} className="text-ink-muted" />
+          本次规划资料
+        </h2>
+        <p className="mt-2 text-xs leading-relaxed text-ink-muted">正在加载可参考资料…</p>
+      </Card>
+    )
+  }
 
   if (error) {
     return (
@@ -62,8 +72,9 @@ export function PlanMaterialPicker({
           </h2>
           <Badge tone="danger">加载失败</Badge>
         </div>
-        <p className="mt-2 text-xs leading-relaxed text-ink-muted">
-          {error}，本次生成将不使用资料，计划结构与日期不受影响。
+        <p className="mt-2 text-xs leading-relaxed text-ink-muted">{error}</p>
+        <p className="mt-1 text-xs leading-relaxed text-ink-muted">
+          本次生成仍会继续，将不使用资料；计划结构与日期不受影响。
         </p>
         <Button variant="secondary" size="sm" className="mt-3" onClick={onRetry}>
           <RefreshCw size={14} />
@@ -101,7 +112,7 @@ export function PlanMaterialPicker({
 
       {preview.hasOverflow && (
         <p className="mt-3 rounded-xl bg-amber-50 px-3 py-2 text-xs leading-relaxed text-amber-800">
-          合计超过 2 万字，较早的资料未纳入本次生成；可逐份取消或更新资料后重试。
+          已超出 2 万字，较早的资料未纳入；可逐份取消或更新资料后重试。
         </p>
       )}
 

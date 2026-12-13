@@ -48,25 +48,16 @@ const toErrorCode = (value: unknown): MaterialImportErrorCode =>
 
 /** 读取本人资料；RLS 已限制本人可见，这里再校验一次 user_id。 */
 export async function fetchMaterials(userId: string): Promise<Material[]> {
-  const { data, error } = await supabase
-    .from('materials')
-    .select(MATERIAL_COLUMNS)
-    .eq('user_id', userId)
-    .order('updated_at', { ascending: false })
-    .returns<MaterialRow[]>()
-
-  if (error) {
-    console.error('加载资料库失败：', error.message)
-    throw new Error(USER_ERROR_MESSAGES.loadMaterials)
-  }
-
-  const materials: Material[] = []
-  for (const row of data ?? []) {
-    const material = mapMaterialRow(row)
-    if (material && material.userId === userId) materials.push(material)
-  }
-
-  return materials
+  return readMaterialRows(
+    supabase
+      .from('materials')
+      .select(MATERIAL_COLUMNS)
+      .eq('user_id', userId)
+      .order('updated_at', { ascending: false })
+      .returns<MaterialRow[]>(),
+    userId,
+    '加载资料库失败',
+  )
 }
 
 /**
@@ -74,17 +65,29 @@ export async function fetchMaterials(userId: string): Promise<Material[]> {
  * 正文不读到前端：请求只回传 ID，服务端按登录用户重新读取并裁剪。
  */
 export async function fetchPlanningMaterials(userId: string): Promise<Material[]> {
-  const { data, error } = await supabase
-    .from('materials')
-    .select(MATERIAL_COLUMNS)
-    .eq('user_id', userId)
-    .in('type', PLAN_MATERIAL_TYPES)
-    .order('updated_at', { ascending: false })
-    .order('id', { ascending: true })
-    .returns<MaterialRow[]>()
+  return readMaterialRows(
+    supabase
+      .from('materials')
+      .select(MATERIAL_COLUMNS)
+      .eq('user_id', userId)
+      .in('type', PLAN_MATERIAL_TYPES)
+      .order('updated_at', { ascending: false })
+      .order('id', { ascending: true })
+      .returns<MaterialRow[]>(),
+    userId,
+    '加载规划资料失败',
+  )
+}
+
+async function readMaterialRows(
+  rowsPromise: PromiseLike<{ data: MaterialRow[] | null; error: { message: string } | null }>,
+  userId: string,
+  logLabel: string,
+): Promise<Material[]> {
+  const { data, error } = await rowsPromise
 
   if (error) {
-    console.error('加载规划资料失败：', error.message)
+    console.error(`${logLabel}：`, error.message)
     throw new Error(USER_ERROR_MESSAGES.loadMaterials)
   }
 

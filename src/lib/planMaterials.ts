@@ -19,7 +19,6 @@ export interface PlanMaterialPreviewEntry {
   status: PlanMaterialPreviewStatus
   /** 实际纳入本次提示词的字数；未选中或被排除时为 0。 */
   charCount: number
-  truncated: boolean
 }
 
 export interface PlanMaterialPreview {
@@ -70,7 +69,6 @@ export function simulatePlanMaterials(
         id: material.id,
         status: 'excluded',
         charCount: 0,
-        truncated: false,
       })
       continue
     }
@@ -79,7 +77,6 @@ export function simulatePlanMaterials(
       id: material.id,
       status: truncated ? 'truncated' : 'included',
       charCount: take,
-      truncated,
     })
     used += take
   }
@@ -90,9 +87,8 @@ export function simulatePlanMaterials(
           id: material.id,
           status: 'excluded',
           charCount: 0,
-          truncated: false,
         })
-      : { id: material.id, status: 'unselected', charCount: 0, truncated: false },
+      : { id: material.id, status: 'unselected', charCount: 0 },
   )
 
   const included = entries.filter(

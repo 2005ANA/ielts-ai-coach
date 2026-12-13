@@ -350,7 +350,6 @@ export type GenerateBlueprintResult =
 export interface PlanMaterialUsage {
   includedCount: number
   includedChars: number
-  includedIds: string[]
   truncatedIds: string[]
 }
 
@@ -360,12 +359,11 @@ const isStringArray = (value: unknown): value is string[] =>
 const parseMaterialUsage = (value: unknown): PlanMaterialUsage | undefined => {
   if (!isRecord(value)) return undefined
   if (!isFiniteNumber(value.includedCount) || !isFiniteNumber(value.includedChars)) return undefined
-  if (!isStringArray(value.includedIds) || !isStringArray(value.truncatedIds)) return undefined
+  if (!isStringArray(value.truncatedIds)) return undefined
 
   return {
     includedCount: value.includedCount,
     includedChars: value.includedChars,
-    includedIds: value.includedIds,
     truncatedIds: value.truncatedIds,
   }
 }

@@ -75,7 +75,7 @@ export const buildBlueprintUserPrompt = (params: BlueprintPromptParams): string 
   ]
 
   if (materialCount > 0) {
-    lines.push('', renderReferenceMaterials(params.referenceMaterials))
+    lines.push('', renderReferenceMaterials(params.referenceMaterials), '', '请严格按上述结构规则输出蓝图 JSON。')
   }
 
   return lines.join('\n')

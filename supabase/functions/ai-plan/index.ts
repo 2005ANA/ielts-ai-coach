@@ -437,11 +437,10 @@ const toTaskPayload = (task: ParsedWeekTask) => ({
   sort_order: task.sortOrder,
 })
 
-/** 只回传计数与 ID，供前端核对实际纳入情况；不泄露正文与标题。 */
+/** 只回传纳入份数、字数与被截断资料 ID，供前端核对；不泄露正文与标题。 */
 const toMaterialUsage = (selection: PlanMaterialSelection) => ({
   includedCount: selection.includedCount,
   includedChars: selection.includedChars,
-  includedIds: selection.includedIds,
   truncatedIds: selection.truncatedIds,
 })
 
