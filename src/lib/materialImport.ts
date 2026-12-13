@@ -61,22 +61,25 @@ export const MATERIAL_IMPORT_MESSAGES: Record<string, string> = {
 }
 
 /**
- * 编辑资料复用导入的 reason 契约，只覆盖文案需要区分的项。
- * 服务端 message 仍只在未知 reason 时兜底。
+ * 编辑资料只覆盖本 RPC 会返回的 reason；未知 reason 才透传服务端 message。
  */
 export const MATERIAL_UPDATE_MESSAGES: Record<string, string> = {
-  ...MATERIAL_IMPORT_MESSAGES,
   unauthorized: '请先登录后再修改资料',
+  invalid_title: '请填写资料标题',
+  title_too_long: `标题超过 ${MATERIAL_MAX_TITLE_CHARS} 字上限`,
   material_not_found: '资料不存在或已被删除',
 }
 
+const hasOwnReason = (messages: Record<string, string>, reason: string): boolean =>
+  Object.prototype.hasOwnProperty.call(messages, reason)
+
 /** 只认自有键，避免 reason 为 toString 等原型属性时误判为已知 reason。 */
 export function hasMaterialReason(reason: string): boolean {
-  return Object.prototype.hasOwnProperty.call(MATERIAL_IMPORT_MESSAGES, reason)
+  return hasOwnReason(MATERIAL_IMPORT_MESSAGES, reason)
 }
 
 export function hasMaterialUpdateReason(reason: string): boolean {
-  return Object.prototype.hasOwnProperty.call(MATERIAL_UPDATE_MESSAGES, reason)
+  return hasOwnReason(MATERIAL_UPDATE_MESSAGES, reason)
 }
 
 export function materialFailure(

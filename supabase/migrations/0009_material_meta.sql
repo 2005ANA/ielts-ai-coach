@@ -24,7 +24,7 @@ declare
   v_tags text[];
   v_row public.materials%rowtype;
 begin
-  if auth.uid() is null or auth.uid() <> p_user_id then
+  if auth.uid() is null or p_user_id is null or auth.uid() <> p_user_id then
     return jsonb_build_object(
       'ok', false,
       'error', 'unauthorized',
@@ -51,11 +51,15 @@ begin
     );
   end if;
 
-  -- 与 import_material 同口径：去空、去重，保留标签原始顺序与写法。
-  select coalesce(array_agg(distinct btrim(tag)), '{}'::text[])
+  -- 与 import_material 同口径：去空、去重，并保留首次出现的位置。
+  select coalesce(array_agg(tag order by first_ord), '{}'::text[])
   into v_tags
-  from unnest(coalesce(p_tags, '{}'::text[])) as tag
-  where btrim(tag) <> '';
+  from (
+    select btrim(tag) as tag, min(ord) as first_ord
+    from unnest(coalesce(p_tags, '{}'::text[])) with ordinality as t(tag, ord)
+    where btrim(tag) <> ''
+    group by btrim(tag)
+  ) s;
 
   update public.materials
      set title = v_title,

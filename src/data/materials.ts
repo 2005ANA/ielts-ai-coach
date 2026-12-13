@@ -155,7 +155,7 @@ export async function updateMaterialMeta(
     return materialFailure(
       code,
       reason,
-      knownReason ? MATERIAL_UPDATE_MESSAGES[reason] : serverMessage,
+      knownReason ? MATERIAL_UPDATE_MESSAGES[reason] : (serverMessage ?? '保存失败，请稍后重试'),
     )
   }
 

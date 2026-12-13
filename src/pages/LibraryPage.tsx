@@ -46,6 +46,7 @@ import {
   MATERIAL_TYPES,
   materialFailure,
   materialFileKind,
+  MATERIAL_UPDATE_MESSAGES,
   normalizeMaterialText,
   normalizeMaterialTitle,
   parseMaterialTags,
@@ -481,7 +482,7 @@ export function LibraryPage() {
     const userId = user?.id
     const target = editingMaterial
     if (!userId || !target) {
-      setEditSubmitError('登录状态已失效，请重新登录后再修改')
+      setEditSubmitError(MATERIAL_UPDATE_MESSAGES.unauthorized)
       return
     }
 
@@ -1213,7 +1214,11 @@ export function LibraryPage() {
               className={cn(fieldClass(Boolean(editTitleError)), 'h-11')}
             />
             <div className="mt-1.5 flex flex-wrap items-center justify-between gap-2 text-xs">
-              <span className="text-ink-muted">标题同时作为词表资料的来源标签。</span>
+              <span className="text-ink-muted">
+                {editingMaterial?.type === 'vocab'
+                  ? '标题同时作为词表资料的来源标签。'
+                  : '标题用于资料列表、搜索与筛选。'}
+              </span>
               <span
                 className={cn(
                   'tabular',
