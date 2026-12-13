@@ -12,6 +12,7 @@ import {
 } from 'lucide-react'
 import type {
   CurrentPlan,
+  Material,
   PlanBlueprint,
   PlanTask,
   PlanTaskType,
@@ -20,6 +21,7 @@ import type {
 } from '../types'
 import { useAuth } from '../context/AuthContext'
 import { fetchRecentAttempts, type AttemptHistoryItem } from '../data/attempts'
+import { fetchPlanningMaterials } from '../data/materials'
 import { fetchAiQuota, fetchCurrentPlan, fetchStudyGoal, saveStudyGoal } from '../data/planner'
 import { subjectMap, subjects } from '../data/subjects'
 import {
@@ -33,8 +35,10 @@ import {
   PLAN_PENDING_QUOTA_MESSAGE,
   PLAN_PENDING_WEEKEND_MESSAGE,
   toUserMessage,
+  type PlanMaterialUsage,
   WEEK_GENERATE_BUTTON_LABEL,
 } from '../lib/api'
+import { simulatePlanMaterials } from '../lib/planMaterials'
 import {
   formatBand,
   formatDate,
@@ -44,6 +48,7 @@ import {
 } from '../lib/format'
 import { cn } from '../lib/cn'
 import { PageHeader } from '../components/layout/PageHeader'
+import { PlanMaterialPicker } from '../components/planner/PlanMaterialPicker'
 import { Badge } from '../components/ui/Badge'
 import { Button } from '../components/ui/Button'
 import { Card } from '../components/ui/Card'
@@ -210,6 +215,13 @@ export function PlannerPage() {
   const [fillError, setFillError] = useState('')
   const fillingRef = useRef(false)
 
+  const [planMaterials, setPlanMaterials] = useState<Material[]>([])
+  const [materialLoading, setMaterialLoading] = useState(false)
+  const [materialError, setMaterialError] = useState('')
+  const [materialVersion, setMaterialVersion] = useState(0)
+  const [selectedMaterialIds, setSelectedMaterialIds] = useState<Set<string>>(() => new Set())
+  const [lastMaterialUsage, setLastMaterialUsage] = useState<PlanMaterialUsage | null>(null)
+
   const todayISO = useMemo(() => toLocalISODate(new Date()), [])
   const formDaysUntil = form.examDate ? daysUntil(form.examDate) : null
   const showLightPlanHint =
@@ -347,6 +359,49 @@ export function PlannerPage() {
     }
   }, [user, quotaVersion])
 
+  useEffect(() => {
+    if (!user) {
+      setPlanMaterials([])
+      setSelectedMaterialIds(new Set())
+      setMaterialError('')
+      setMaterialLoading(false)
+      setLastMaterialUsage(null)
+      return
+    }
+
+    let active = true
+    setMaterialLoading(true)
+    setMaterialError('')
+
+    void fetchPlanningMaterials(user.id)
+      .then((loaded) => {
+        if (!active) return
+        setPlanMaterials(loaded)
+        setSelectedMaterialIds(new Set(loaded.map((material) => material.id)))
+        setLastMaterialUsage(null)
+      })
+      .catch((cause: unknown) => {
+        console.error('加载规划资料失败：', cause)
+        if (!active) return
+        setPlanMaterials([])
+        setSelectedMaterialIds(new Set())
+        setLastMaterialUsage(null)
+        setMaterialError(toUserMessage(cause, 'loadMaterials'))
+      })
+      .finally(() => {
+        if (active) setMaterialLoading(false)
+      })
+
+    return () => {
+      active = false
+    }
+  }, [user, materialVersion])
+
+  const materialPreview = useMemo(
+    () => simulatePlanMaterials(planMaterials, selectedMaterialIds),
+    [planMaterials, selectedMaterialIds],
+  )
+
   const stageRanges = useMemo(() => {
     if (!preview) return []
     let nextStart = 1
@@ -359,6 +414,19 @@ export function PlannerPage() {
   }, [preview])
 
   const refresh = () => setVersion((value) => value + 1)
+
+  const retryMaterials = () => setMaterialVersion((value) => value + 1)
+
+  const toggleMaterial = (id: string) => {
+    if (generating || confirming || filling) return
+    setSelectedMaterialIds((prev) => {
+      const next = new Set(prev)
+      if (next.has(id)) next.delete(id)
+      else next.add(id)
+      return next
+    })
+    setLastMaterialUsage(null)
+  }
 
   const retryAttempts = () => setAttemptVersion((value) => value + 1)
 
@@ -386,15 +454,17 @@ export function PlannerPage() {
     setGenerating(true)
     setGenerateError('')
     setConfirmError('')
+    setLastMaterialUsage(null)
 
     try {
-      const result = await generateBlueprint()
+      const result = await generateBlueprint(Array.from(selectedMaterialIds))
       if (result.ok) {
         setPreview({
           blueprint: result.blueprint,
           examDate: result.examDate,
           startMonday: result.startMonday,
         })
+        setLastMaterialUsage(result.materialUsage ?? null)
         if (result.remainingToday !== undefined) {
           setRemainingToday(result.remainingToday)
         }
@@ -416,17 +486,20 @@ export function PlannerPage() {
     confirmingRef.current = true
     setConfirming(true)
     setConfirmError('')
+    setLastMaterialUsage(null)
 
     try {
       const result = await confirmPlan({
         examDate: preview.examDate,
         startMonday: preview.startMonday,
         blueprint: preview.blueprint,
+        materialIds: Array.from(selectedMaterialIds),
       })
       if (result.ok) {
         setCurrentPlan(result.plan)
         setPreview(null)
         setGenerateError('')
+        setLastMaterialUsage(result.materialUsage ?? null)
         if (result.remainingToday !== undefined) {
           setRemainingToday(result.remainingToday)
         }
@@ -451,11 +524,13 @@ export function PlannerPage() {
     fillingRef.current = true
     setFilling(true)
     setFillError('')
+    setLastMaterialUsage(null)
 
     try {
-      const result = await fillPlanWeek()
+      const result = await fillPlanWeek(Array.from(selectedMaterialIds))
       if (result.ok) {
         setCurrentPlan(result.plan)
+        setLastMaterialUsage(result.materialUsage ?? null)
         if (result.remainingToday !== undefined) {
           setRemainingToday(result.remainingToday)
         }
@@ -622,6 +697,20 @@ export function PlannerPage() {
                     </div>
                   </dl>
                 </Card>
+              )}
+
+              {goal && (
+                <PlanMaterialPicker
+                  materials={planMaterials}
+                  selectedIds={selectedMaterialIds}
+                  onToggle={toggleMaterial}
+                  preview={materialPreview}
+                  loading={materialLoading}
+                  error={materialError}
+                  onRetry={retryMaterials}
+                  disabled={generating || confirming || filling}
+                  usage={lastMaterialUsage}
+                />
               )}
 
               {currentPlan && (

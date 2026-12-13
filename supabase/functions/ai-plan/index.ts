@@ -23,6 +23,11 @@ import {
 } from './blueprint.ts'
 import { buildBlueprintUserPrompt, PLAN_SYSTEM_PROMPT } from './prompts.ts'
 import {
+  loadPlanMaterials,
+  type PlannedReferenceMaterial,
+  type PlanMaterialSelection,
+} from './materials.ts'
+import {
   buildWeekUserPrompt,
   isSubjectId,
   isWeekTaskType,
@@ -432,6 +437,14 @@ const toTaskPayload = (task: ParsedWeekTask) => ({
   sort_order: task.sortOrder,
 })
 
+/** 只回传计数与 ID，供前端核对实际纳入情况；不泄露正文与标题。 */
+const toMaterialUsage = (selection: PlanMaterialSelection) => ({
+  includedCount: selection.includedCount,
+  includedChars: selection.includedChars,
+  includedIds: selection.includedIds,
+  truncatedIds: selection.truncatedIds,
+})
+
 interface GenerateWeekParams {
   supabase: ReturnType<typeof createClient>
   weekNo: number
@@ -443,6 +456,7 @@ interface GenerateWeekParams {
   dailyMinutes: number
   weakSubjects: string[]
   existingCatalog?: Map<string, CatalogEntry>
+  referenceMaterials: PlannedReferenceMaterial[]
 }
 
 type GenerateWeekOutcome =
@@ -480,6 +494,7 @@ const generateWeek = async (
       dailyMinutes: params.dailyMinutes,
       weakSubjects: params.weakSubjects.filter(isSubjectId),
       catalog: [...catalog.values()],
+      referenceMaterials: params.referenceMaterials,
     }),
     WEEK_MAX_TOKENS,
     WEEK_TIMEOUT_MS,
@@ -643,7 +658,11 @@ Deno.serve(async (req: Request) => {
     )
   }
 
-  // 5. 日期骨架由代码算，AI 只填内容
+  // 5. 用户勾选的规划资料：只带 ID，服务端按登录用户重读正文并裁剪。
+  //    他人 ID、已删除 ID、非 guide|mistake 类型都忽略；无 ID 或读取失败按「不使用资料」继续。
+  const materialSelection = await loadPlanMaterials(supabase, userId, request.materialIds)
+
+  // 6. 日期骨架由代码算，AI 只填内容
   const skeleton = buildPlanSkeleton(goal.exam_date, now)
   const examEpoch = toEpochDay(goal.exam_date)
 
@@ -652,7 +671,7 @@ Deno.serve(async (req: Request) => {
       return errorResponse('invalid_input', '考试日期需晚于今天', 400, remainingToday)
     }
 
-    // 6. 题集数量只作参考，查询失败按 0 处理，不阻塞生成
+    // 7. 题集数量只作参考，查询失败按 0 处理，不阻塞生成
     const subjectSetCounts: Record<string, number> = {}
     await Promise.all(
       SUBJECT_IDS.map(async (subject) => {
@@ -670,7 +689,7 @@ Deno.serve(async (req: Request) => {
       }),
     )
 
-    // 7. 调用 DeepSeek：15 秒服务端中断，失败不写 ai_usage
+    // 8. 调用 DeepSeek：15 秒服务端中断，失败不写 ai_usage
     const outcome = await callDeepSeek(
       PLAN_SYSTEM_PROMPT,
       buildBlueprintUserPrompt({
@@ -682,6 +701,7 @@ Deno.serve(async (req: Request) => {
         dailyMinutes,
         weakSubjects,
         subjectSetCounts,
+        referenceMaterials: materialSelection.entries,
       }),
       PLAN_MAX_TOKENS,
       PLAN_TIMEOUT_MS,
@@ -704,7 +724,7 @@ Deno.serve(async (req: Request) => {
       return errorResponse('upstream_error', '生成失败，请稍后重试', 502, remainingToday)
     }
 
-    // 8. 结构校验通过后才扣次；预览本身不写蓝图表
+    // 9. 结构校验通过后才扣次；预览本身不写蓝图表
     const usageError = await recordAiUsage(supabase, {
       userId,
       kind: 'planning',
@@ -729,6 +749,7 @@ Deno.serve(async (req: Request) => {
       examDate: goal.exam_date,
       startMonday: skeleton.startMonday,
       remainingToday: Math.max(0, remainingToday - 1),
+      materialUsage: toMaterialUsage(materialSelection),
     })
   }
 
@@ -801,6 +822,7 @@ Deno.serve(async (req: Request) => {
         targetBand,
         dailyMinutes,
         weakSubjects,
+        referenceMaterials: materialSelection.entries,
       },
       remainingToday,
     )
@@ -846,6 +868,7 @@ Deno.serve(async (req: Request) => {
         tasks: savedPlan.tasks,
       }),
       remainingToday: Math.max(0, remainingToday - 1),
+      materialUsage: toMaterialUsage(materialSelection),
     })
   }
 
@@ -985,6 +1008,7 @@ Deno.serve(async (req: Request) => {
       targetBand,
       dailyMinutes,
       weakSubjects,
+      referenceMaterials: materialSelection.entries,
     },
     remainingToday,
   )
@@ -1036,5 +1060,6 @@ Deno.serve(async (req: Request) => {
       tasks: savedPlan.tasks,
     }),
     remainingToday: Math.max(0, remainingToday - 1),
+    materialUsage: toMaterialUsage(materialSelection),
   })
 })

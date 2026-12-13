@@ -25,6 +25,7 @@ import {
   MATERIAL_UPDATE_MESSAGES,
 } from '../lib/materialImport'
 import { supabase } from '../lib/supabase'
+import { PLAN_MATERIAL_TYPES } from '../lib/planMaterials'
 
 const MATERIAL_COLUMNS = 'id, user_id, type, title, tags, char_count, created_at, updated_at'
 
@@ -56,6 +57,34 @@ export async function fetchMaterials(userId: string): Promise<Material[]> {
 
   if (error) {
     console.error('加载资料库失败：', error.message)
+    throw new Error(USER_ERROR_MESSAGES.loadMaterials)
+  }
+
+  const materials: Material[] = []
+  for (const row of data ?? []) {
+    const material = mapMaterialRow(row)
+    if (material && material.userId === userId) materials.push(material)
+  }
+
+  return materials
+}
+
+/**
+ * 规划页只读方法攻略与错题笔记，按更新时间从新到旧，供生成前选择参考资料。
+ * 正文不读到前端：请求只回传 ID，服务端按登录用户重新读取并裁剪。
+ */
+export async function fetchPlanningMaterials(userId: string): Promise<Material[]> {
+  const { data, error } = await supabase
+    .from('materials')
+    .select(MATERIAL_COLUMNS)
+    .eq('user_id', userId)
+    .in('type', PLAN_MATERIAL_TYPES)
+    .order('updated_at', { ascending: false })
+    .order('id', { ascending: true })
+    .returns<MaterialRow[]>()
+
+  if (error) {
+    console.error('加载规划资料失败：', error.message)
     throw new Error(USER_ERROR_MESSAGES.loadMaterials)
   }
 

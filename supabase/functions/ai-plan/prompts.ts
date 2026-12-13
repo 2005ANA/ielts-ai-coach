@@ -1,3 +1,9 @@
+import {
+  REFERENCE_MATERIAL_SYSTEM_RULE,
+  renderReferenceMaterials,
+  type PlannedReferenceMaterial,
+} from './materials.ts'
+
 const SUBJECT_LABELS: { id: string; name: string }[] = [
   { id: 'listening', name: '听力' },
   { id: 'reading', name: '阅读' },
@@ -5,7 +11,9 @@ const SUBJECT_LABELS: { id: string; name: string }[] = [
   { id: 'speaking', name: '口语' },
 ]
 
-/** 内置备考方法论常量，首期不读外部资料，避免 AI 自行发明体系。 */
+/**
+ * 内置备考方法论是规划底座；用户勾选的资料只作补充参考，不替换内置体系。
+ */
 const PLAN_METHODOLOGY =
   '基础期重建词汇与题型方法；强化期按薄弱项专项突破；冲刺期全真模考与错题复盘。每周至少保留一次完整模考或整篇写作，输入与输出科目交替安排。'
 
@@ -25,7 +33,8 @@ export const PLAN_SYSTEM_PROMPT = `你是雅思备考规划师，负责把用户
 6. 只做周级别规划：不要输出每日任务、具体日期、星期几、题集名称或题库 ID。
 7. 听力、阅读、写作、口语的权重安排要合理，薄弱项和每日可用时长必须体现在阶段重点中。
 8. 阶段数规则：总周数为 1 时只输出 1 个阶段；总周数大于 1 时输出 2–5 个阶段，且阶段数不超过总周数。
-9. 全部使用简体中文。`
+9. 全部使用简体中文。
+10. ${REFERENCE_MATERIAL_SYSTEM_RULE}`
 
 export interface BlueprintPromptParams {
   examDate: string
@@ -36,6 +45,7 @@ export interface BlueprintPromptParams {
   dailyMinutes: number
   weakSubjects: string[]
   subjectSetCounts: Record<string, number>
+  referenceMaterials: PlannedReferenceMaterial[]
 }
 
 export const buildBlueprintUserPrompt = (params: BlueprintPromptParams): string => {
@@ -46,7 +56,8 @@ export const buildBlueprintUserPrompt = (params: BlueprintPromptParams): string 
     (subject) => `${subject.name} ${params.subjectSetCounts[subject.id] ?? 0} 套`,
   ).join('；')
 
-  return [
+  const materialCount = params.referenceMaterials.length
+  const lines = [
     '请生成备考蓝图。',
     `考试日期：${params.examDate}（距今天 ${params.daysLeft} 天）。`,
     `规划起点：${params.startMonday} 所在周为第 1 周；总周数：${params.totalWeeks} 周。`,
@@ -54,9 +65,18 @@ export const buildBlueprintUserPrompt = (params: BlueprintPromptParams): string 
     `每日可用学习时长：${params.dailyMinutes} 分钟。`,
     `薄弱项：${weak}。`,
     `现有题集数量：${setCounts}。`,
-    `可参考的题库资料数量：0（本期不接入资料库）。`,
-    `内置备考方法论：${PLAN_METHODOLOGY}`,
-    '当前没有可参考的题库资料：不要编造题集名称、编号或题库 ID。',
+    materialCount
+      ? `用户参考资料：${materialCount} 份（见下方 <reference_material> 段，只作补充参考）。`
+      : '用户参考资料：本次没有，直接按内置方法论规划。',
+    `内置备考方法论（规划底座）：${PLAN_METHODOLOGY}`,
+    '先按内置方法论搭好阶段与周主题框架，再用用户资料补充侧重点与训练方式；资料不足或与内置方法论冲突时，以内置方法论为准。',
+    '不要编造题集名称、编号或题库 ID。',
     'weeks 数组必须从 1 到总周数连续编号，主题之间不要重复。',
-  ].join('\n')
+  ]
+
+  if (materialCount > 0) {
+    lines.push('', renderReferenceMaterials(params.referenceMaterials))
+  }
+
+  return lines.join('\n')
 }

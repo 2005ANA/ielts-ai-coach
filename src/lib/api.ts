@@ -341,8 +341,34 @@ export type GenerateBlueprintResult =
       startMonday: string
       /** 服务端成功时必返回；缺失时保留页面已有的剩余次数，不回落到 0。 */
       remainingToday?: number
+      /** 仅真正调用 AI 成功时返回；幂等回读、待生成等分支不返回。 */
+      materialUsage?: PlanMaterialUsage
     }
   | AiFailure
+
+/** 服务端实际纳入本次提示词的资料统计，不包含正文与标题。 */
+export interface PlanMaterialUsage {
+  includedCount: number
+  includedChars: number
+  includedIds: string[]
+  truncatedIds: string[]
+}
+
+const isStringArray = (value: unknown): value is string[] =>
+  Array.isArray(value) && value.every((item) => typeof item === 'string')
+
+const parseMaterialUsage = (value: unknown): PlanMaterialUsage | undefined => {
+  if (!isRecord(value)) return undefined
+  if (!isFiniteNumber(value.includedCount) || !isFiniteNumber(value.includedChars)) return undefined
+  if (!isStringArray(value.includedIds) || !isStringArray(value.truncatedIds)) return undefined
+
+  return {
+    includedCount: value.includedCount,
+    includedChars: value.includedChars,
+    includedIds: value.includedIds,
+    truncatedIds: value.truncatedIds,
+  }
+}
 
 const planFailureFromServerError = (serverError: ServerError): AiFailure => {
   if (serverError.message) {
@@ -434,14 +460,17 @@ const parseBlueprintSuccess = (value: unknown): GenerateBlueprintResult => {
     examDate: value.examDate,
     startMonday: value.startMonday,
     remainingToday: isFiniteNumber(value.remainingToday) ? value.remainingToday : undefined,
+    materialUsage: parseMaterialUsage(value.materialUsage),
   }
 }
 
 /** 生成备考蓝图预览：成功会扣 1 次共用额度，失败与超时都不扣次。 */
-export const generateBlueprint = async (): Promise<GenerateBlueprintResult> => {
+export const generateBlueprint = async (
+  materialIds: readonly string[] = [],
+): Promise<GenerateBlueprintResult> => {
   try {
     const { data, error } = await supabase.functions.invoke<unknown>('ai-plan', {
-      body: { action: 'blueprint' },
+      body: { action: 'blueprint', materialIds: [...materialIds] },
       timeout: PLAN_REQUEST_TIMEOUT_MS,
     })
 
@@ -460,6 +489,8 @@ export interface ConfirmPlanParams {
   examDate: string
   startMonday: string
   blueprint: PlanBlueprint
+  /** 本次勾选的规划资料 ID；不传按「不使用资料」处理。 */
+  materialIds?: readonly string[]
 }
 
 export type ConfirmPlanFailure = AiFailure & {
@@ -473,6 +504,8 @@ export type ConfirmPlanResult =
       plan: CurrentPlan
       /** 确认成功后服务端必返回；缺失时保留页面已有的剩余次数。 */
       remainingToday?: number
+      /** 仅真正调用 AI 成功时返回；幂等回读、周末与额度不足的待生成分支不返回。 */
+      materialUsage?: PlanMaterialUsage
     }
   | ConfirmPlanFailure
 
@@ -572,6 +605,7 @@ const parseConfirmSuccess = (
     ok: true,
     plan,
     remainingToday: isFiniteNumber(value.remainingToday) ? value.remainingToday : undefined,
+    materialUsage: parseMaterialUsage(value.materialUsage),
   }
 }
 
@@ -579,7 +613,7 @@ const parseConfirmSuccess = (
 export const confirmPlan = async (params: ConfirmPlanParams): Promise<ConfirmPlanResult> => {
   try {
     const { data, error } = await supabase.functions.invoke<unknown>('ai-plan', {
-      body: { action: 'confirm', ...params },
+      body: { action: 'confirm', ...params, materialIds: [...(params.materialIds ?? [])] },
       timeout: PLAN_WEEK_TIMEOUT_MS,
     })
 
@@ -595,10 +629,12 @@ export const confirmPlan = async (params: ConfirmPlanParams): Promise<ConfirmPla
 }
 
 /** 补生成第 1 周：仅用于「待生成」状态，成功扣 1 次，失败不扣次。 */
-export const fillPlanWeek = async (): Promise<ConfirmPlanResult> => {
+export const fillPlanWeek = async (
+  materialIds: readonly string[] = [],
+): Promise<ConfirmPlanResult> => {
   try {
     const { data, error } = await supabase.functions.invoke<unknown>('ai-plan', {
-      body: { action: 'week' },
+      body: { action: 'week', materialIds: [...materialIds] },
       timeout: PLAN_WEEK_TIMEOUT_MS,
     })
 
