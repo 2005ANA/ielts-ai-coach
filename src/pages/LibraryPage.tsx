@@ -13,6 +13,7 @@ import {
   SearchX,
   Sheet,
   Tag,
+  Trash2,
 } from 'lucide-react'
 import type {
   Material,
@@ -24,6 +25,7 @@ import type {
 } from '../types'
 import { useAuth } from '../context/AuthContext'
 import {
+  deleteMaterial,
   fetchMaterials,
   fetchVocabEntries,
   fetchVocabEntryCounts,
@@ -46,6 +48,7 @@ import {
   MATERIAL_TYPES,
   materialFailure,
   materialFileKind,
+  MATERIAL_DELETE_MESSAGES,
   MATERIAL_UPDATE_MESSAGES,
   normalizeMaterialText,
   normalizeMaterialTitle,
@@ -208,6 +211,11 @@ export function LibraryPage() {
   const [editSubmitError, setEditSubmitError] = useState('')
   const [editSubmitting, setEditSubmitting] = useState(false)
   const editSubmittingRef = useRef(false)
+
+  const [deletingMaterial, setDeletingMaterial] = useState<Material | null>(null)
+  const [deleteSubmitting, setDeleteSubmitting] = useState(false)
+  const [deleteError, setDeleteError] = useState('')
+  const deleteSubmittingRef = useRef(false)
 
   useEffect(() => {
     if (!user) {
@@ -515,6 +523,56 @@ export function LibraryPage() {
     } finally {
       editSubmittingRef.current = false
       setEditSubmitting(false)
+    }
+  }
+
+  const openDelete = (material: Material) => {
+    setDeletingMaterial(material)
+    setDeleteError('')
+  }
+
+  const closeDelete = () => {
+    if (deleteSubmittingRef.current) return
+    setDeletingMaterial(null)
+    setDeleteError('')
+  }
+
+  const handleDelete = async () => {
+    if (deleteSubmittingRef.current) return
+
+    const userId = user?.id
+    const target = deletingMaterial
+    if (!userId || !target) {
+      setDeleteError(MATERIAL_DELETE_MESSAGES.unauthorized)
+      return
+    }
+
+    setDeleteError('')
+    deleteSubmittingRef.current = true
+    setDeleteSubmitting(true)
+
+    try {
+      const result = await deleteMaterial(userId, target.id)
+      if (!result.ok) {
+        // 失败时列表、计数与筛选保持原状，确认弹窗不关闭。
+        setDeleteError(result.message)
+        return
+      }
+
+      setMaterials((prev) => prev.filter((item) => item.id !== target.id))
+      setEntryCounts((prev) => {
+        const next = { ...prev }
+        delete next[target.id]
+        return next
+      })
+      if (viewingMaterial?.id === target.id) closeEntries()
+      if (editingMaterial?.id === target.id) resetEditState()
+      setDeletingMaterial(null)
+      setDeleteError('')
+      setNotice({ tone: 'success', text: `资料「${target.title}」已删除` })
+    } finally {
+      deleteSubmittingRef.current = false
+      setDeleteSubmitting(false)
     }
   }
 
@@ -1082,6 +1140,15 @@ export function LibraryPage() {
                               <Pencil size={14} />
                               编辑
                             </Button>
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              className="mt-1 text-danger hover:bg-danger-soft/60"
+                              onClick={() => openDelete(material)}
+                            >
+                              <Trash2 size={14} />
+                              删除
+                            </Button>
                           </div>
                         </div>
                       </Card>
@@ -1258,6 +1325,49 @@ export function LibraryPage() {
             </span>
           </div>
         </form>
+      </Modal>
+
+      <Modal
+        open={deletingMaterial !== null}
+        onClose={closeDelete}
+        title="删除资料？"
+        description="删除后不可恢复。"
+        footer={
+          <>
+            <Button variant="secondary" onClick={closeDelete} disabled={deleteSubmitting}>
+              取消
+            </Button>
+            <Button variant="danger" onClick={() => void handleDelete()} disabled={deleteSubmitting}>
+              {deleteSubmitting ? '删除中…' : '删除'}
+            </Button>
+          </>
+        }
+      >
+        {deletingMaterial && (
+          <div className="space-y-3 text-sm text-ink-soft">
+            <p>
+              确定删除资料「
+              <span className="font-medium text-ink">{deletingMaterial.title}</span>
+              」吗？
+            </p>
+            {deletingMaterial.type === 'vocab' && (
+              <p>
+                {typeof entryCounts[deletingMaterial.id] === 'number'
+                  ? `该来源下的 ${entryCounts[deletingMaterial.id]} 个词条会一并删除，其他资料与词条不受影响。`
+                  : '该来源下的词条会一并删除，其他资料与词条不受影响。'}
+              </p>
+            )}
+            {deleteError && (
+              <div
+                role="alert"
+                className="flex items-start gap-2 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2.5 text-sm text-rose-700"
+              >
+                <AlertCircle size={16} className="mt-0.5 shrink-0" />
+                <span>{deleteError}</span>
+              </div>
+            )}
+          </div>
+        )}
       </Modal>
     </div>
   )

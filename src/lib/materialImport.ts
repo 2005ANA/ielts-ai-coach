@@ -70,6 +70,14 @@ export const MATERIAL_UPDATE_MESSAGES: Record<string, string> = {
   material_not_found: '资料不存在或已被删除',
 }
 
+/**
+ * 删除资料只覆盖本 RPC 会返回的 reason；未知 reason 才透传服务端 message。
+ */
+export const MATERIAL_DELETE_MESSAGES: Record<string, string> = {
+  unauthorized: '请先登录后再删除资料',
+  material_not_found: '资料不存在或已被删除',
+}
+
 const hasOwnReason = (messages: Record<string, string>, reason: string): boolean =>
   Object.prototype.hasOwnProperty.call(messages, reason)
 
@@ -80,6 +88,10 @@ export function hasMaterialReason(reason: string): boolean {
 
 export function hasMaterialUpdateReason(reason: string): boolean {
   return hasOwnReason(MATERIAL_UPDATE_MESSAGES, reason)
+}
+
+export function hasMaterialDeleteReason(reason: string): boolean {
+  return hasOwnReason(MATERIAL_DELETE_MESSAGES, reason)
 }
 
 export function materialFailure(

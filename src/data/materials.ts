@@ -1,5 +1,6 @@
 import type {
   Material,
+  MaterialDeleteResult,
   MaterialDraft,
   MaterialImportErrorCode,
   MaterialImportResult,
@@ -16,9 +17,11 @@ import {
   type VocabEntryRow,
 } from '../lib/mappers'
 import {
+  hasMaterialDeleteReason,
   hasMaterialReason,
   hasMaterialUpdateReason,
   materialFailure,
+  MATERIAL_DELETE_MESSAGES,
   MATERIAL_UPDATE_MESSAGES,
 } from '../lib/materialImport'
 import { supabase } from '../lib/supabase'
@@ -169,6 +172,50 @@ export async function updateMaterialMeta(
   }
 
   return { ok: true, material }
+}
+
+/**
+ * 删除资料只走 delete_material RPC：服务端校验登录与归属后删除 materials 行，
+ * 词条由 0008 的外键级联删除；不存在与非本人返回同一结果。
+ */
+export async function deleteMaterial(
+  userId: string,
+  materialId: string,
+): Promise<MaterialDeleteResult> {
+  const { data, error } = await supabase.rpc('delete_material', {
+    p_user_id: userId,
+    p_material_id: materialId,
+  })
+
+  if (error) {
+    console.error('删除资料失败：', error.message)
+    return materialFailure('network_error', null, '删除失败，请稍后重试')
+  }
+
+  const envelope: unknown = data
+  if (typeof envelope !== 'object' || envelope === null) {
+    return materialFailure('unknown', null, '删除失败：服务端返回了无法识别的结果')
+  }
+
+  const result = envelope as Record<string, unknown>
+
+  if (result.ok === false) {
+    const code = toErrorCode(result.error)
+    const reason = typeof result.reason === 'string' ? result.reason : null
+    const serverMessage = typeof result.message === 'string' ? result.message : undefined
+    const knownReason = reason !== null && hasMaterialDeleteReason(reason)
+    return materialFailure(
+      code,
+      reason,
+      knownReason ? MATERIAL_DELETE_MESSAGES[reason] : (serverMessage ?? '删除失败，请稍后重试'),
+    )
+  }
+
+  if (result.ok !== true) {
+    return materialFailure('unknown', null, '删除失败：服务端返回了无法识别的结果')
+  }
+
+  return { ok: true }
 }
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>

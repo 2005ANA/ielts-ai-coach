@@ -297,6 +297,8 @@ export type MaterialUpdateResult =
   | { ok: true; material: Material }
   | MaterialImportFailure
 
+export type MaterialDeleteResult = { ok: true } | MaterialImportFailure
+
 /** 词库中的一条词条；来源是导入时生成的词表资料。 */
 export interface VocabEntry {
   id: string
