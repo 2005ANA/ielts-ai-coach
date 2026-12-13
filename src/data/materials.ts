@@ -3,6 +3,7 @@ import type {
   MaterialDraft,
   MaterialImportErrorCode,
   MaterialImportResult,
+  MaterialUpdateResult,
   VocabEntry,
   VocabImportResult,
   VocabImportStats,
@@ -14,7 +15,12 @@ import {
   type MaterialRow,
   type VocabEntryRow,
 } from '../lib/mappers'
-import { hasMaterialReason, materialFailure } from '../lib/materialImport'
+import {
+  hasMaterialReason,
+  hasMaterialUpdateReason,
+  materialFailure,
+  MATERIAL_UPDATE_MESSAGES,
+} from '../lib/materialImport'
 import { supabase } from '../lib/supabase'
 
 const MATERIAL_COLUMNS = 'id, user_id, type, title, tags, char_count, created_at, updated_at'
@@ -110,6 +116,59 @@ export async function importMaterial(
   }
 
   return { ok: true, material, sameTitle: result.sameTitle === true }
+}
+
+/**
+ * 编辑资料只走 update_material_meta RPC：服务端校验登录与归属后
+ * 只更新 title / tags，正文、类型与 content_hash 保持不变。
+ */
+export async function updateMaterialMeta(
+  userId: string,
+  materialId: string,
+  title: string,
+  tags: string[],
+): Promise<MaterialUpdateResult> {
+  const { data, error } = await supabase.rpc('update_material_meta', {
+    p_user_id: userId,
+    p_material_id: materialId,
+    p_title: title,
+    p_tags: tags,
+  })
+
+  if (error) {
+    console.error('更新资料失败：', error.message)
+    return materialFailure('network_error', null, '保存失败，请稍后重试')
+  }
+
+  const envelope: unknown = data
+  if (typeof envelope !== 'object' || envelope === null) {
+    return materialFailure('unknown', null, '保存失败：服务端返回了无法识别的结果')
+  }
+
+  const result = envelope as Record<string, unknown>
+
+  if (result.ok === false) {
+    const code = toErrorCode(result.error)
+    const reason = typeof result.reason === 'string' ? result.reason : null
+    const serverMessage = typeof result.message === 'string' ? result.message : undefined
+    const knownReason = reason !== null && hasMaterialUpdateReason(reason)
+    return materialFailure(
+      code,
+      reason,
+      knownReason ? MATERIAL_UPDATE_MESSAGES[reason] : serverMessage,
+    )
+  }
+
+  if (result.ok !== true) {
+    return materialFailure('unknown', null, '保存失败：服务端返回了无法识别的结果')
+  }
+
+  const material = mapMaterialRow(result.material)
+  if (!material || material.userId !== userId) {
+    return materialFailure('unknown', null, '保存失败：服务端返回了无法识别的资料')
+  }
+
+  return { ok: true, material }
 }
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>

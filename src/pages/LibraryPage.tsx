@@ -7,6 +7,7 @@ import {
   Eye,
   FileText,
   FileType,
+  Pencil,
   Plus,
   RefreshCw,
   SearchX,
@@ -28,6 +29,7 @@ import {
   fetchVocabEntryCounts,
   importMaterial,
   importVocabCsv,
+  updateMaterialMeta,
 } from '../data/materials'
 import { toUserMessage } from '../lib/api'
 import { cn } from '../lib/cn'
@@ -45,7 +47,10 @@ import {
   materialFailure,
   materialFileKind,
   normalizeMaterialText,
+  normalizeMaterialTitle,
+  parseMaterialTags,
   readMaterialFile,
+  validateMaterialTitle,
 } from '../lib/materialImport'
 import {
   readVocabCsvFile,
@@ -194,6 +199,14 @@ export function LibraryPage() {
   const [entriesLoading, setEntriesLoading] = useState(false)
   const [entriesError, setEntriesError] = useState('')
   const entriesSeq = useRef(0)
+
+  const [editingMaterial, setEditingMaterial] = useState<Material | null>(null)
+  const [editTitle, setEditTitle] = useState('')
+  const [editTags, setEditTags] = useState('')
+  const [editTitleError, setEditTitleError] = useState('')
+  const [editSubmitError, setEditSubmitError] = useState('')
+  const [editSubmitting, setEditSubmitting] = useState(false)
+  const editSubmittingRef = useRef(false)
 
   useEffect(() => {
     if (!user) {
@@ -439,6 +452,71 @@ export function LibraryPage() {
     setEntriesLoading(false)
   }
 
+  const resetEditState = () => {
+    setEditingMaterial(null)
+    setEditTitle('')
+    setEditTags('')
+    setEditTitleError('')
+    setEditSubmitError('')
+  }
+
+  /** 编辑入口只填充标题与标签；不重置导入表单状态。 */
+  const openEdit = (material: Material) => {
+    setEditingMaterial(material)
+    setEditTitle(material.title)
+    setEditTags(material.tags.join('、'))
+    setEditTitleError('')
+    setEditSubmitError('')
+  }
+
+  const closeEdit = () => {
+    if (editSubmittingRef.current) return
+    resetEditState()
+  }
+
+  const handleEditSubmit = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault()
+    if (editSubmittingRef.current) return
+
+    const userId = user?.id
+    const target = editingMaterial
+    if (!userId || !target) {
+      setEditSubmitError('登录状态已失效，请重新登录后再修改')
+      return
+    }
+
+    const title = normalizeMaterialTitle(editTitle)
+    const tags = parseMaterialTags(editTags)
+    const titleFailure = validateMaterialTitle(title)
+    if (titleFailure) {
+      setEditTitleError(titleFailure.message)
+      return
+    }
+
+    setEditTitleError('')
+    setEditSubmitError('')
+    editSubmittingRef.current = true
+    setEditSubmitting(true)
+
+    try {
+      const result = await updateMaterialMeta(userId, target.id, title, tags)
+      if (!result.ok) {
+        // 失败时保留输入与弹窗，列表继续显示修改前的值。
+        setEditSubmitError(result.message)
+        return
+      }
+
+      const updated = result.material
+      setMaterials((prev) => prev.map((item) => (item.id === updated.id ? updated : item)))
+      setViewingMaterial((prev) => (prev && prev.id === updated.id ? updated : prev))
+      resetEditState()
+      setNotice({ tone: 'success', text: `资料「${updated.title}」已更新` })
+    } finally {
+      editSubmittingRef.current = false
+      setEditSubmitting(false)
+    }
+  }
+
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
     if (submittingRef.current) return
@@ -516,6 +594,7 @@ export function LibraryPage() {
   }
 
   const contentCharCount = countMaterialChars(normalizeMaterialText(form.content))
+  const editTitleCharCount = countMaterialChars(normalizeMaterialTitle(editTitle))
   const hasMaterials = materials.length > 0
   const normalizedQuery = searchQuery.trim().toLowerCase()
   const filtersActive = hasActiveFilters(typeFilter, searchQuery)
@@ -993,6 +1072,15 @@ export function LibraryPage() {
                           <div className="shrink-0 text-right text-xs text-ink-muted">
                             <p className="tabular">{material.charCount} 字</p>
                             <p className="mt-0.5">更新于 {formatDate(material.updatedAt)}</p>
+                            <Button
+                              variant="secondary"
+                              size="sm"
+                              className="mt-2"
+                              onClick={() => openEdit(material)}
+                            >
+                              <Pencil size={14} />
+                              编辑
+                            </Button>
                           </div>
                         </div>
                       </Card>
@@ -1069,6 +1157,102 @@ export function LibraryPage() {
             ))}
           </ul>
         )}
+      </Modal>
+
+      <Modal
+        open={editingMaterial !== null}
+        onClose={closeEdit}
+        title="编辑资料"
+        description="只更新标题与标签；正文、类型与词条内容保持不变。"
+        footer={
+          <>
+            <Button variant="secondary" onClick={closeEdit} disabled={editSubmitting}>
+              取消
+            </Button>
+            <Button type="submit" form="library-edit-form" disabled={editSubmitting}>
+              {editSubmitting ? '保存中…' : '保存'}
+            </Button>
+          </>
+        }
+      >
+        <form
+          id="library-edit-form"
+          className="space-y-4"
+          noValidate
+          onSubmit={handleEditSubmit}
+        >
+          {editSubmitError && (
+            <div
+              role="alert"
+              className="flex items-start gap-2 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2.5 text-sm text-rose-700"
+            >
+              <AlertCircle size={16} className="mt-0.5 shrink-0" />
+              <span>{editSubmitError}</span>
+            </div>
+          )}
+
+          <div>
+            <label
+              htmlFor="library-edit-title"
+              className="mb-1.5 block text-sm font-medium text-ink"
+            >
+              标题
+            </label>
+            <input
+              id="library-edit-title"
+              type="text"
+              value={editTitle}
+              onChange={(event) => {
+                setEditTitle(event.target.value)
+                if (editTitleError) setEditTitleError('')
+              }}
+              disabled={editSubmitting}
+              placeholder="给这份资料起个标题"
+              aria-invalid={Boolean(editTitleError)}
+              aria-describedby={editTitleError ? 'library-edit-title-error' : undefined}
+              className={cn(fieldClass(Boolean(editTitleError)), 'h-11')}
+            />
+            <div className="mt-1.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+              <span className="text-ink-muted">标题同时作为词表资料的来源标签。</span>
+              <span
+                className={cn(
+                  'tabular',
+                  editTitleCharCount > MATERIAL_MAX_TITLE_CHARS
+                    ? 'text-rose-600'
+                    : 'text-ink-muted',
+                )}
+              >
+                当前 {editTitleCharCount} / {MATERIAL_MAX_TITLE_CHARS} 字
+              </span>
+            </div>
+            {editTitleError && (
+              <span id="library-edit-title-error" className="mt-1 block text-xs text-rose-600">
+                {editTitleError}
+              </span>
+            )}
+          </div>
+
+          <div>
+            <label
+              htmlFor="library-edit-tags"
+              className="mb-1.5 block text-sm font-medium text-ink"
+            >
+              标签
+            </label>
+            <input
+              id="library-edit-tags"
+              type="text"
+              value={editTags}
+              onChange={(event) => setEditTags(event.target.value)}
+              disabled={editSubmitting}
+              placeholder="用逗号分隔，例如：听力、同义替换"
+              className={cn(fieldClass(false), 'h-11')}
+            />
+            <span className="mt-1.5 block text-xs text-ink-muted">
+              逗号、顿号或换行分隔，可添加多个。
+            </span>
+          </div>
+        </form>
       </Modal>
     </div>
   )

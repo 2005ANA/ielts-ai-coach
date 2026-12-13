@@ -60,9 +60,23 @@ export const MATERIAL_IMPORT_MESSAGES: Record<string, string> = {
   csv_row_invalid: 'CSV 有非法行，请按提示修正后重试',
 }
 
+/**
+ * 编辑资料复用导入的 reason 契约，只覆盖文案需要区分的项。
+ * 服务端 message 仍只在未知 reason 时兜底。
+ */
+export const MATERIAL_UPDATE_MESSAGES: Record<string, string> = {
+  ...MATERIAL_IMPORT_MESSAGES,
+  unauthorized: '请先登录后再修改资料',
+  material_not_found: '资料不存在或已被删除',
+}
+
 /** 只认自有键，避免 reason 为 toString 等原型属性时误判为已知 reason。 */
 export function hasMaterialReason(reason: string): boolean {
   return Object.prototype.hasOwnProperty.call(MATERIAL_IMPORT_MESSAGES, reason)
+}
+
+export function hasMaterialUpdateReason(reason: string): boolean {
+  return Object.prototype.hasOwnProperty.call(MATERIAL_UPDATE_MESSAGES, reason)
 }
 
 export function materialFailure(
