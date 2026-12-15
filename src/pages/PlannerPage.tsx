@@ -11,6 +11,7 @@ import {
   Target,
 } from 'lucide-react'
 import type {
+  CurrentLevel,
   CurrentPlan,
   Material,
   PlanBlueprint,
@@ -65,20 +66,46 @@ const MIN_RECOMMENDED_MINUTES = 30
 const RECOMMENDED_MINUTES = 45
 const DATE_PATTERN = /^(\d{4})-(\d{2})-(\d{2})$/
 
+type LevelMode = 'none' | 'mock' | 'self'
+
+const CURRENT_LEVEL_OPTIONS: readonly {
+  value: CurrentLevel
+  label: string
+  desc: string
+}[] = [
+  { value: 'foundation', label: '基础', desc: '约 Band 4.0–5.0' },
+  { value: 'intermediate', label: '中等', desc: '约 Band 5.5–6.0' },
+  { value: 'advanced', label: '良好', desc: '约 Band 6.5–7.0' },
+  { value: 'expert', label: '优秀', desc: '约 Band 7.5 及以上' },
+]
+
+const currentLevelLabel = (level: CurrentLevel) => {
+  const option = CURRENT_LEVEL_OPTIONS.find((item) => item.value === level)
+  return option ? `${option.label}（${option.desc}）` : level
+}
+
 interface FormState {
   examDate: string
   targetBand: string
   dailyMinutes: string
   weakSubjects: SubjectId[]
+  levelMode: LevelMode
+  mockBand: string
+  currentLevel: CurrentLevel | ''
 }
 
-type FieldErrors = Partial<Record<'examDate' | 'targetBand' | 'dailyMinutes', string>>
+type FieldErrors = Partial<
+  Record<'examDate' | 'targetBand' | 'dailyMinutes' | 'currentLevel', string>
+>
 
 const emptyForm = (): FormState => ({
   examDate: '',
   targetBand: '',
   dailyMinutes: '',
   weakSubjects: [],
+  levelMode: 'none',
+  mockBand: '',
+  currentLevel: '',
 })
 
 const formFromGoal = (goal: StudyGoal): FormState => ({
@@ -86,6 +113,9 @@ const formFromGoal = (goal: StudyGoal): FormState => ({
   targetBand: goal.targetBand.toFixed(1),
   dailyMinutes: String(goal.dailyMinutes),
   weakSubjects: [...goal.weakSubjects],
+  levelMode: goal.mockBand !== null ? 'mock' : goal.currentLevel ? 'self' : 'none',
+  mockBand: goal.mockBand !== null ? goal.mockBand.toFixed(1) : '',
+  currentLevel: goal.currentLevel ?? '',
 })
 
 const toLocalISODate = (date: Date) => {
@@ -166,6 +196,19 @@ const validate = (form: FormState): FieldErrors => {
     dailyMinutes > MAX_DAILY_MINUTES
   ) {
     errors.dailyMinutes = `每日时长需在 ${MIN_DAILY_MINUTES}–${MAX_DAILY_MINUTES} 分钟之间`
+  }
+
+  if (form.levelMode === 'mock') {
+    const mockBand = Number(form.mockBand)
+    if (!form.mockBand.trim() || !Number.isFinite(mockBand)) {
+      errors.currentLevel = '请填写模考分数，或选择「暂不填写」'
+    } else if (mockBand < MIN_BAND || mockBand > MAX_BAND) {
+      errors.currentLevel = `模考分数需在 ${MIN_BAND.toFixed(1)}–${MAX_BAND.toFixed(1)} 之间，且保留一位小数`
+    } else if (Math.abs(mockBand * 10 - Math.round(mockBand * 10)) > 1e-9) {
+      errors.currentLevel = '模考分数需保留一位小数，例如 6.0'
+    }
+  } else if (form.levelMode === 'self' && !form.currentLevel) {
+    errors.currentLevel = '请选择一档当前水平，或选择「暂不填写」'
   }
 
   return errors
@@ -573,6 +616,8 @@ export function PlannerPage() {
         targetBand: Number(form.targetBand),
         dailyMinutes: Number(form.dailyMinutes),
         weakSubjects: form.weakSubjects,
+        currentLevel: form.levelMode === 'self' ? form.currentLevel || null : null,
+        mockBand: form.levelMode === 'mock' ? Number(form.mockBand) : null,
       })
       setGoal(savedGoal)
       setForm(formFromGoal(savedGoal))
@@ -692,6 +737,18 @@ export function PlannerPage() {
                           })
                         ) : (
                           <span className="text-xs text-ink-muted">暂未选择</span>
+                        )}
+                      </dd>
+                    </div>
+                    <div className="rounded-xl bg-slate-50 px-3 py-2.5">
+                      <dt className="text-[11px] text-ink-muted">当前水平</dt>
+                      <dd className="mt-0.5 text-sm font-medium text-ink">
+                        {goal.mockBand !== null ? (
+                          <span className="tabular">模考 Band {formatBand(goal.mockBand)}</span>
+                        ) : goal.currentLevel ? (
+                          currentLevelLabel(goal.currentLevel)
+                        ) : (
+                          <span className="text-xs font-normal text-ink-muted">未填写</span>
                         )}
                       </dd>
                     </div>
@@ -1121,6 +1178,112 @@ export function PlannerPage() {
                       )}
                     </label>
                   </div>
+
+                  <fieldset>
+                    <legend className="mb-1.5 text-sm font-medium text-ink">当前水平（选填）</legend>
+                    <p className="mb-2 text-xs leading-relaxed text-ink-muted">
+                      填了会让计划更贴合你的起点；不填也会正常生成。模考分与四档自评二选一即可。
+                    </p>
+                    <div
+                      role="radiogroup"
+                      aria-label="当前水平填写方式"
+                      className="grid grid-cols-3 gap-2 sm:max-w-md"
+                    >
+                      {(
+                        [
+                          { mode: 'none', label: '暂不填写' },
+                          { mode: 'mock', label: '模考分' },
+                          { mode: 'self', label: '四档自评' },
+                        ] as const
+                      ).map((option) => {
+                        const checked = form.levelMode === option.mode
+                        return (
+                          <button
+                            key={option.mode}
+                            type="button"
+                            role="radio"
+                            aria-checked={checked}
+                            disabled={goalLocked}
+                            onClick={() => updateForm({ levelMode: option.mode })}
+                            className={cn(
+                              'rounded-xl border px-2 py-2 text-sm transition-colors',
+                              goalLocked ? 'cursor-not-allowed opacity-70' : 'cursor-pointer',
+                              checked
+                                ? 'border-brand bg-brand-soft font-medium text-brand'
+                                : 'border-line bg-slate-50/70 text-ink-soft hover:border-slate-300',
+                            )}
+                          >
+                            {option.label}
+                          </button>
+                        )
+                      })}
+                    </div>
+
+                    {form.levelMode === 'mock' && (
+                      <label className="mt-3 block sm:max-w-xs" htmlFor="planner-mock-band">
+                        <span className="mb-1.5 block text-xs font-medium text-ink-soft">
+                          最近一次模考总分
+                        </span>
+                        <input
+                          id="planner-mock-band"
+                          type="number"
+                          inputMode="decimal"
+                          step="0.1"
+                          min={MIN_BAND}
+                          max={MAX_BAND}
+                          placeholder="例如 6.0"
+                          value={form.mockBand}
+                          onChange={(event) => updateForm({ mockBand: event.target.value })}
+                          disabled={goalLocked}
+                          aria-invalid={Boolean(errors.currentLevel)}
+                          className={cn(
+                            fieldClass(Boolean(errors.currentLevel)),
+                            'tabular',
+                            goalLocked && 'cursor-not-allowed opacity-70',
+                          )}
+                        />
+                      </label>
+                    )}
+
+                    {form.levelMode === 'self' && (
+                      <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-4">
+                        {CURRENT_LEVEL_OPTIONS.map((option) => {
+                          const checked = form.currentLevel === option.value
+                          return (
+                            <label
+                              key={option.value}
+                              className={cn(
+                                'flex cursor-pointer flex-col rounded-xl border px-3 py-2.5 text-sm transition-colors',
+                                goalLocked && 'cursor-not-allowed opacity-70',
+                                checked
+                                  ? 'border-brand bg-brand-soft text-brand'
+                                  : 'border-line bg-slate-50/70 text-ink-soft hover:border-slate-300',
+                              )}
+                            >
+                              <span className="flex items-center gap-2">
+                                <input
+                                  type="radio"
+                                  name="planner-current-level"
+                                  checked={checked}
+                                  onChange={() => updateForm({ currentLevel: option.value })}
+                                  disabled={goalLocked}
+                                  className="h-4 w-4 accent-brand"
+                                />
+                                <span className="font-medium">{option.label}</span>
+                              </span>
+                              <span className="mt-1 text-[11px] text-ink-muted">{option.desc}</span>
+                            </label>
+                          )
+                        })}
+                      </div>
+                    )}
+
+                    {errors.currentLevel && (
+                      <span className="mt-1.5 block text-xs text-rose-600">
+                        {errors.currentLevel}
+                      </span>
+                    )}
+                  </fieldset>
 
                   <fieldset>
                     <legend className="mb-1.5 text-sm font-medium text-ink">薄弱项</legend>

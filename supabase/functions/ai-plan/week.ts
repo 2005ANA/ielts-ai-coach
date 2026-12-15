@@ -5,6 +5,8 @@ import {
   renderReferenceMaterials,
   type PlannedReferenceMaterial,
 } from './materials.ts'
+import { PLAN_CONTEXT_SYSTEM_RULE, renderPlanKnowledge } from './knowledge.ts'
+import { renderPlanningProfile, type PlanningProfile } from './profile.ts'
 
 export const SUBJECT_IDS = ['listening', 'reading', 'writing', 'speaking'] as const
 export type SubjectId = (typeof SUBJECT_IDS)[number]
@@ -63,7 +65,8 @@ export const WEEK_SYSTEM_PROMPT = `你是雅思备考规划师。用户已确认
 8. 每天至少要覆盖 1 个输入型科目（dictation / listening / reading）和 1 个输出型科目（writing / speaking）；
    当日可用时长不足 30 分钟时，当天只排 1 条，输入型与输出型隔日交替，不强制两类都覆盖。
    可用天数足够时，薄弱项所在的科目每周至少安排 3 次；可用天数不足时按可用天数尽量多排。
-9. ${REFERENCE_MATERIAL_SYSTEM_RULE}`
+9. ${REFERENCE_MATERIAL_SYSTEM_RULE}
+10. ${PLAN_CONTEXT_SYSTEM_RULE}`
 
 export interface WeekPromptInput {
   weekNo: number
@@ -77,6 +80,7 @@ export interface WeekPromptInput {
   weakSubjects: SubjectId[]
   catalog: CatalogEntry[]
   referenceMaterials: PlannedReferenceMaterial[]
+  profile: PlanningProfile
 }
 
 export const buildWeekUserPrompt = (input: WeekPromptInput): string => {
@@ -117,11 +121,19 @@ export const buildWeekUserPrompt = (input: WeekPromptInput): string => {
     catalogText,
   ]
 
+  lines.push(
+    '',
+    renderPlanKnowledge(),
+    '',
+    renderPlanningProfile(input.profile),
+    '参考调整：按 <planning_profile> 的当前水平/模考分调整训练内容与难度（水平越低越侧重词汇语法与题型方法、任务更保守；水平越高越侧重专项强化与模考节奏、材料更难），按薄弱项调整各科频次；任务结构、可用天、每日时长、题集 ID 等硬规则仍以本提示为准。',
+  )
+
   if (referenceMaterials.length > 0) {
     lines.push(
       '',
-      `用户参考资料：${referenceMaterials.length} 份（见下方 <reference_material> 段，只作补充参考）。`,
-      '资料只用于调整训练重点与任务内容；资料不足或与本提示规则冲突时，以本提示的规则为准。',
+      `用户参考资料：${referenceMaterials.length} 份（见下方 <reference_material> 段，作为重要参考）。`,
+      '当前水平画像与用户参考资料是重要参考，用于调整训练重点、任务内容与难度；任务结构、可用天、每日时长、题集 ID 等硬规则仍以本提示为准。',
       '',
       renderReferenceMaterials(referenceMaterials),
     )

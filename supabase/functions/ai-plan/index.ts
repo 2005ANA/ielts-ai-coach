@@ -27,6 +27,7 @@ import {
   type PlannedReferenceMaterial,
   type PlanMaterialSelection,
 } from './materials.ts'
+import { loadPlanningProfile, type PlanningProfile } from './profile.ts'
 import {
   buildWeekUserPrompt,
   isSubjectId,
@@ -62,6 +63,12 @@ interface StudyGoalRow {
   target_band: number | string
   daily_minutes: number
   weak_subjects: string[] | null
+}
+
+interface GoalProfileRow {
+  current_level?: string | null
+  mock_band?: number | string | null
+  subject_self_ratings?: unknown
 }
 
 interface QuestionSetCatalogRow {
@@ -456,6 +463,7 @@ interface GenerateWeekParams {
   weakSubjects: string[]
   existingCatalog?: Map<string, CatalogEntry>
   referenceMaterials: PlannedReferenceMaterial[]
+  profile: PlanningProfile
 }
 
 type GenerateWeekOutcome =
@@ -494,6 +502,7 @@ const generateWeek = async (
       weakSubjects: params.weakSubjects.filter(isSubjectId),
       catalog: [...catalog.values()],
       referenceMaterials: params.referenceMaterials,
+      profile: params.profile,
     }),
     WEEK_MAX_TOKENS,
     WEEK_TIMEOUT_MS,
@@ -657,11 +666,28 @@ Deno.serve(async (req: Request) => {
     )
   }
 
-  // 5. 用户勾选的规划资料：只带 ID，服务端按登录用户重读正文并裁剪。
+  // 5. 当前水平与做题画像：新列单独查询，迁移未执行或读取失败按未填写处理；
+  //    做题记录读取失败降级为空记录，不影响生成。
+  const { data: goalProfileRow, error: goalProfileError } = await supabase
+    .from('study_goals')
+    .select('current_level, mock_band, subject_self_ratings')
+    .eq('user_id', userId)
+    .maybeSingle<GoalProfileRow>()
+  if (goalProfileError) {
+    console.error('读取当前水平资料失败（按未填写处理）：', goalProfileError.message)
+  }
+  const planningProfile = await loadPlanningProfile(supabase, userId, {
+    weakSubjects,
+    currentLevel: goalProfileRow?.current_level ?? null,
+    mockBand: goalProfileRow?.mock_band ?? null,
+    subjectSelfRatings: goalProfileRow?.subject_self_ratings ?? null,
+  })
+
+  // 6. 用户勾选的规划资料：只带 ID，服务端按登录用户重读正文并裁剪。
   //    他人 ID、已删除 ID、非 guide|mistake 类型都忽略；无 ID 或读取失败按「不使用资料」继续。
   const materialSelection = await loadPlanMaterials(supabase, userId, request.materialIds)
 
-  // 6. 日期骨架由代码算，AI 只填内容
+  // 7. 日期骨架由代码算，AI 只填内容
   const skeleton = buildPlanSkeleton(goal.exam_date, now)
   const examEpoch = toEpochDay(goal.exam_date)
 
@@ -670,7 +696,7 @@ Deno.serve(async (req: Request) => {
       return errorResponse('invalid_input', '考试日期需晚于今天', 400, remainingToday)
     }
 
-    // 7. 题集数量只作参考，查询失败按 0 处理，不阻塞生成
+    // 8. 题集数量只作参考，查询失败按 0 处理，不阻塞生成
     const subjectSetCounts: Record<string, number> = {}
     await Promise.all(
       SUBJECT_IDS.map(async (subject) => {
@@ -688,7 +714,7 @@ Deno.serve(async (req: Request) => {
       }),
     )
 
-    // 8. 调用 DeepSeek：15 秒服务端中断，失败不写 ai_usage
+    // 9. 调用 DeepSeek：15 秒服务端中断，失败不写 ai_usage
     const outcome = await callDeepSeek(
       PLAN_SYSTEM_PROMPT,
       buildBlueprintUserPrompt({
@@ -698,9 +724,10 @@ Deno.serve(async (req: Request) => {
         startMonday: skeleton.startMonday,
         targetBand,
         dailyMinutes,
-        weakSubjects,
+        weakSubjects: planningProfile.effectiveWeakSubjects,
         subjectSetCounts,
         referenceMaterials: materialSelection.entries,
+        profile: planningProfile,
       }),
       PLAN_MAX_TOKENS,
       PLAN_TIMEOUT_MS,
@@ -723,7 +750,7 @@ Deno.serve(async (req: Request) => {
       return errorResponse('upstream_error', '生成失败，请稍后重试', 502, remainingToday)
     }
 
-    // 9. 结构校验通过后才扣次；预览本身不写蓝图表
+    // 10. 结构校验通过后才扣次；预览本身不写蓝图表
     const usageError = await recordAiUsage(supabase, {
       userId,
       kind: 'planning',
@@ -820,8 +847,9 @@ Deno.serve(async (req: Request) => {
         firstAllowedEpoch,
         targetBand,
         dailyMinutes,
-        weakSubjects,
+        weakSubjects: planningProfile.effectiveWeakSubjects,
         referenceMaterials: materialSelection.entries,
+        profile: planningProfile,
       },
       remainingToday,
     )
@@ -1006,8 +1034,9 @@ Deno.serve(async (req: Request) => {
       firstAllowedEpoch,
       targetBand,
       dailyMinutes,
-      weakSubjects,
+      weakSubjects: planningProfile.effectiveWeakSubjects,
       referenceMaterials: materialSelection.entries,
+      profile: planningProfile,
     },
     remainingToday,
   )

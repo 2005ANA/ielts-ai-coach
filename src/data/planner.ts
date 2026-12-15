@@ -10,14 +10,35 @@ import { mapStudyGoalRow, type StudyGoalRow } from '../lib/mappers'
 import { isPlanTaskType } from '../lib/planWeek'
 import { supabase } from '../lib/supabase'
 
-const GOAL_COLUMNS = 'user_id, exam_date, target_band, daily_minutes, weak_subjects, updated_at'
+const GOAL_COLUMNS =
+  'user_id, exam_date, target_band, daily_minutes, weak_subjects, current_level, mock_band, updated_at'
+const LEGACY_GOAL_COLUMNS = 'user_id, exam_date, target_band, daily_minutes, weak_subjects, updated_at'
+
+interface PostgrestLikeError {
+  code?: string
+  message?: string
+}
+
+/** 0012 迁移未执行时新列不存在（42703），回退旧列读取/保存，避免老环境打不开规划页。 */
+const isMissingColumnError = (error: PostgrestLikeError | null): boolean =>
+  error?.code === '42703' || /column .*does not exist/i.test(error?.message ?? '')
 
 export async function fetchStudyGoal(userId: string): Promise<StudyGoal | null> {
-  const { data, error } = await supabase
+  let { data, error } = await supabase
     .from('study_goals')
     .select(GOAL_COLUMNS)
     .eq('user_id', userId)
     .maybeSingle<StudyGoalRow>()
+
+  if (error && isMissingColumnError(error)) {
+    const fallback = await supabase
+      .from('study_goals')
+      .select(LEGACY_GOAL_COLUMNS)
+      .eq('user_id', userId)
+      .maybeSingle<StudyGoalRow>()
+    data = fallback.data
+    error = fallback.error
+  }
 
   if (error) {
     console.error('加载备考目标失败：', error.message)
@@ -35,20 +56,37 @@ export async function fetchStudyGoal(userId: string): Promise<StudyGoal | null> 
 export type StudyGoalInput = Omit<StudyGoal, 'updatedAt'>
 
 export async function saveStudyGoal(goal: StudyGoalInput): Promise<StudyGoal> {
-  const { data, error } = await supabase
+  const basePayload = {
+    user_id: goal.userId,
+    exam_date: goal.examDate,
+    target_band: goal.targetBand,
+    daily_minutes: goal.dailyMinutes,
+    weak_subjects: goal.weakSubjects,
+  }
+
+  let { data, error } = await supabase
     .from('study_goals')
     .upsert(
       {
-        user_id: goal.userId,
-        exam_date: goal.examDate,
-        target_band: goal.targetBand,
-        daily_minutes: goal.dailyMinutes,
-        weak_subjects: goal.weakSubjects,
+        ...basePayload,
+        current_level: goal.currentLevel,
+        mock_band: goal.mockBand,
       },
       { onConflict: 'user_id' },
     )
     .select(GOAL_COLUMNS)
     .single<StudyGoalRow>()
+
+  if (error && isMissingColumnError(error)) {
+    console.warn('study_goals 缺少当前水平字段，已按旧结构保存：', error.message)
+    const fallback = await supabase
+      .from('study_goals')
+      .upsert(basePayload, { onConflict: 'user_id' })
+      .select(LEGACY_GOAL_COLUMNS)
+      .single<StudyGoalRow>()
+    data = fallback.data
+    error = fallback.error
+  }
 
   if (error) {
     console.error('保存备考目标失败：', error.message)

@@ -3,6 +3,8 @@ import {
   renderReferenceMaterials,
   type PlannedReferenceMaterial,
 } from './materials.ts'
+import { PLAN_CONTEXT_SYSTEM_RULE, renderPlanKnowledge } from './knowledge.ts'
+import { renderPlanningProfile, type PlanningProfile } from './profile.ts'
 
 const SUBJECT_LABELS: { id: string; name: string }[] = [
   { id: 'listening', name: '听力' },
@@ -12,7 +14,8 @@ const SUBJECT_LABELS: { id: string; name: string }[] = [
 ]
 
 /**
- * 内置备考方法论是规划底座；用户勾选的资料只作补充参考，不替换内置体系。
+ * 内置备考方法论是规划底座；用户当前水平、做题画像、知识手册与勾选资料作为重要参考，
+ * 用于调整阶段划分、周主题侧重与训练方式，不替换内置体系。
  */
 const PLAN_METHODOLOGY =
   '基础期重建词汇与题型方法；强化期按薄弱项专项突破；冲刺期全真模考与错题复盘。每周至少保留一次完整模考或整篇写作，输入与输出科目交替安排。'
@@ -31,10 +34,11 @@ export const PLAN_SYSTEM_PROMPT = `你是雅思备考规划师，负责把用户
 4. 所有阶段的 weeks 之和必须等于用户给定的总周数。
 5. weeks 数组必须恰好包含总周数个元素，week 从 1 连续编号到总周数，不能重复或缺失；theme 为 6–16 个字、体现当周科目组合的中文主题，例如「听力精听+写作结构」，不要只写抽象方向词。
 6. 只做周级别规划：不要输出每日任务、具体日期、星期几、题集名称或题库 ID。
-7. 听力、阅读、写作、口语的权重安排要合理，薄弱项和每日可用时长必须体现在阶段重点中。
+7. 听力、阅读、写作、口语的权重安排要合理，当前水平、薄弱项和每日可用时长必须体现在阶段重点中。
 8. 阶段数规则：总周数为 1 时只输出 1 个阶段；总周数大于 1 时输出 2–5 个阶段，且阶段数不超过总周数。
 9. 全部使用简体中文。
-10. ${REFERENCE_MATERIAL_SYSTEM_RULE}`
+10. ${REFERENCE_MATERIAL_SYSTEM_RULE}
+11. ${PLAN_CONTEXT_SYSTEM_RULE}`
 
 export interface BlueprintPromptParams {
   examDate: string
@@ -46,6 +50,7 @@ export interface BlueprintPromptParams {
   weakSubjects: string[]
   subjectSetCounts: Record<string, number>
   referenceMaterials: PlannedReferenceMaterial[]
+  profile: PlanningProfile
 }
 
 export const buildBlueprintUserPrompt = (params: BlueprintPromptParams): string => {
@@ -66,17 +71,23 @@ export const buildBlueprintUserPrompt = (params: BlueprintPromptParams): string 
     `薄弱项：${weak}。`,
     `现有题集数量：${setCounts}。`,
     materialCount
-      ? `用户参考资料：${materialCount} 份（见下方 <reference_material> 段，只作补充参考）。`
-      : '用户参考资料：本次没有，直接按内置方法论规划。',
+      ? `用户参考资料：${materialCount} 份（见下方 <reference_material> 段，作为重要参考）。`
+      : '用户参考资料：本次没有，按内置方法论、知识手册与当前水平画像规划。',
     `内置备考方法论（规划底座）：${PLAN_METHODOLOGY}`,
-    '先按内置方法论搭好阶段与周主题框架，再用用户资料补充侧重点与训练方式；资料不足或与内置方法论冲突时，以内置方法论为准。',
+    '必须按 <ielts_knowledge> 中的『水平→阶段比例』表确定各阶段周数：先读 planning_profile 的当前水平/模考分，落入哪一档就按该档比例分配基础/强化/冲刺周数（各阶段周数之和必须等于总周数），再排周主题。禁止所有水平都用相同的基础期长度；阶段名与首次模考出现的周次要随水平档位变化。',
+    '硬性规则重申：总周数大于 1 时阶段数为 2–5（总周数为 1 时只输出 1 个阶段）；所有阶段的 weeks 之和必须等于总周数；weeks 数组的 week 必须从 1 到总周数连续编号、不重复不缺失；所有周主题互不重复。',
     '不要编造题集名称、编号或题库 ID。',
-    'weeks 数组必须从 1 到总周数连续编号，主题之间不要重复。',
+    '',
+    renderPlanKnowledge(),
+    '',
+    renderPlanningProfile(params.profile),
   ]
 
   if (materialCount > 0) {
-    lines.push('', renderReferenceMaterials(params.referenceMaterials), '', '请严格按上述结构规则输出蓝图 JSON。')
+    lines.push('', renderReferenceMaterials(params.referenceMaterials))
   }
+
+  lines.push('', '请严格按上述结构规则输出蓝图 JSON。')
 
   return lines.join('\n')
 }

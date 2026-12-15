@@ -154,12 +154,16 @@ export interface UserProfile {
   joinedAt: string
 }
 
+export type CurrentLevel = 'foundation' | 'intermediate' | 'advanced' | 'expert'
+
 export interface StudyGoal {
   userId: string
   examDate: string
   targetBand: number
   dailyMinutes: number
   weakSubjects: SubjectId[]
+  currentLevel: CurrentLevel | null
+  mockBand: number | null
   updatedAt: string
 }
 

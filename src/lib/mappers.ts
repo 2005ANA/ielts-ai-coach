@@ -10,6 +10,7 @@ import type {
   SpeakingFeedback,
   SpeakingTopic,
   StudyGoal,
+  CurrentLevel,
   SubjectId,
   VocabEntry,
   WritingTaskPrompt,
@@ -58,7 +59,25 @@ export interface StudyGoalRow {
   target_band: number | string
   daily_minutes: number
   weak_subjects: string[] | null
+  current_level?: string | null
+  mock_band?: number | string | null
   updated_at: string
+}
+
+const CURRENT_LEVELS: readonly CurrentLevel[] = [
+  'foundation',
+  'intermediate',
+  'advanced',
+  'expert',
+]
+
+const toCurrentLevel = (value: string | null | undefined): CurrentLevel | null =>
+  CURRENT_LEVELS.find((level) => level === value) ?? null
+
+const toMockBand = (value: number | string | null | undefined): number | null => {
+  if (value === null || value === undefined || value === '') return null
+  const parsed = Number(value)
+  return Number.isFinite(parsed) ? parsed : null
 }
 
 const SUBJECT_IDS: readonly SubjectId[] = subjects.map((subject) => subject.id)
@@ -75,6 +94,8 @@ export function mapStudyGoalRow(row: StudyGoalRow): StudyGoal {
     targetBand: Number(row.target_band),
     dailyMinutes: row.daily_minutes,
     weakSubjects: toWeakSubjects(row.weak_subjects),
+    currentLevel: toCurrentLevel(row.current_level),
+    mockBand: toMockBand(row.mock_band),
     updatedAt: row.updated_at,
   }
 }
