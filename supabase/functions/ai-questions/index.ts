@@ -234,6 +234,7 @@ const parseGeneratedQuestions = (
   if (raw.questions.length !== EXPECTED_QUESTION_COUNT) return null
 
   const questions: GeneratedQuestion[] = []
+  const answerLetters = new Set<string>()
   for (const item of raw.questions) {
     if (!isRecord(item)) return null
     if (typeof item.type !== 'string' || item.type.trim().toLowerCase() !== 'single') {
@@ -274,8 +275,10 @@ const parseGeneratedQuestions = (
       explanation,
       tag,
     })
+    answerLetters.add(answer)
   }
 
+  if (answerLetters.size < 3) return null
   return { title, description, questions }
 }
 
