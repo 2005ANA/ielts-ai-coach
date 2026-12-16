@@ -2,6 +2,7 @@ export type SubjectId = 'listening' | 'reading' | 'writing' | 'speaking'
 export type Difficulty = 'easy' | 'medium' | 'hard'
 export type SubjectColor = 'blue' | 'emerald' | 'amber' | 'violet'
 export type QuestionType = 'single' | 'multiple' | 'fill' | 'tfng'
+export type QuestionSetSource = 'csv' | 'seed' | 'ai_practice'
 
 export interface SubjectMeta {
   id: SubjectId
@@ -41,6 +42,7 @@ export interface QuestionSet {
   difficulty: Difficulty
   durationMin: number
   description: string
+  source?: QuestionSetSource | null
   audio?: {
     durationSec: number
     sections: { label: string; startSec: number }[]

@@ -328,7 +328,7 @@ export const authenticateRequest = async (
 
 export interface AiUsageInput {
   userId: string
-  kind: 'writing' | 'speaking' | 'planning'
+  kind: 'writing' | 'speaking' | 'planning' | 'question_gen'
   tokensIn: number
   tokensOut: number
   costCny: number

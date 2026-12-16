@@ -6,6 +6,7 @@ import type {
   Question,
   QuestionOption,
   QuestionSet,
+  QuestionSetSource,
   QuestionType,
   SpeakingFeedback,
   SpeakingTopic,
@@ -43,6 +44,7 @@ export interface QuestionSetRow {
   difficulty: string | null
   duration_min: number | null
   description: string | null
+  source?: string | null
   audio: unknown
   passage: unknown
   created_by: string | null
@@ -107,6 +109,11 @@ const toQuestionType = (value: string): QuestionType =>
 
 const toDifficulty = (value: string | null): Difficulty =>
   value === 'easy' || value === 'hard' ? value : 'medium'
+
+const QUESTION_SET_SOURCES: readonly QuestionSetSource[] = ['csv', 'seed', 'ai_practice']
+
+export const toQuestionSetSource = (value: unknown): QuestionSetSource | null =>
+  QUESTION_SET_SOURCES.find((source) => source === value) ?? null
 
 const toOptions = (value: unknown): QuestionOption[] | undefined => {
   if (!Array.isArray(value)) return undefined
@@ -188,6 +195,7 @@ export function mapQuestionSetRow(row: QuestionSetRow): QuestionSet {
     difficulty: toDifficulty(row.difficulty),
     durationMin: row.duration_min ?? 20,
     description: row.description ?? '',
+    source: toQuestionSetSource(row.source),
     audio: toAudio(row.audio),
     passage: toPassage(row.passage),
     questions: mapQuestions(row.questions),

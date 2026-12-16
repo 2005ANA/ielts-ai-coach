@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
-import { AlertCircle, BookOpen, ListChecks } from 'lucide-react'
+import { AlertCircle, BookOpen, ListChecks, Sparkles } from 'lucide-react'
 import type { QuestionSet } from '../types'
 import { fetchReadingSetById, readingById } from '../data/reading'
 import { createAttempt } from '../data/attempts'
@@ -214,6 +214,13 @@ function ReadingSession({ set, persisted }: { set: QuestionSet; persisted: boole
           阅读文章与题目同屏或切换，适配平板
         </span>
       </div>
+
+      {set.source === 'ai_practice' && (
+        <div className="mb-4 flex items-start gap-2 rounded-xl border border-violet-100 bg-violet-soft/50 px-3 py-2.5 text-sm text-violetline">
+          <Sparkles size={16} className="mt-0.5 shrink-0" />
+          <span>AI 生成，答案仅供参考。如发现题目或答案问题，交卷后可在结果页点击“报告题目问题”。</span>
+        </div>
+      )}
 
       {submitError && (
         <div className="mb-4 flex items-start gap-2 rounded-xl border border-rose-100 bg-danger-soft/40 px-3 py-2.5 text-sm text-danger">

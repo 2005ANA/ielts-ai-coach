@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
-import { AlertCircle, ArrowRight, CheckCircle2, FileQuestion, RotateCcw } from 'lucide-react'
+import { AlertCircle, ArrowRight, CheckCircle2, FileQuestion, RotateCcw, Sparkles } from 'lucide-react'
 import type { AttemptRecord, QuestionSet } from '../types'
 import { useAuth } from '../context/AuthContext'
+import { reportQuestionIssue } from '../data/aiQuestions'
 import { fetchAttemptById } from '../data/attempts'
 import { fetchListeningSetById } from '../data/listening'
 import { fetchReadingSetById } from '../data/reading'
@@ -11,6 +12,7 @@ import { questionFromWrong, rehydrateAttempt } from '../lib/attempts'
 import { PageHeader } from '../components/layout/PageHeader'
 import { ResultSummary } from '../components/practice/ResultSummary'
 import { ExplanationCard } from '../components/practice/ExplanationCard'
+import { PracticeComparison } from '../components/practice/PracticeComparison'
 import { Button, buttonClass } from '../components/ui/Button'
 import { Card } from '../components/ui/Card'
 import { EmptyState } from '../components/ui/EmptyState'
@@ -152,6 +154,7 @@ export function ResultPage() {
   const wrongCount = attempt.wrong.length
   const setQuestionIds = new Set((set?.questions ?? []).map((question) => question.id))
   const detachedWrong = attempt.wrong.filter((wrong) => !setQuestionIds.has(wrong.questionId))
+  const isAiPractice = set?.source === 'ai_practice'
 
   return (
     <div>
@@ -175,6 +178,24 @@ export function ResultPage() {
       />
 
       <ResultSummary attempt={attempt} />
+
+      {isAiPractice && set && (
+        <div className="mt-4 flex items-start gap-2 rounded-xl border border-violet-100 bg-violet-soft/50 px-4 py-3 text-sm text-violetline">
+          <Sparkles size={16} className="mt-0.5 shrink-0" />
+          <span>
+            AI 生成，答案仅供参考。答案与解析由 AI 生成，如发现题目或答案问题，可点击每题下方的“报告题目问题”。
+          </span>
+        </div>
+      )}
+
+      {isAiPractice && set && user && (
+        <PracticeComparison
+          userId={user.id}
+          currentAttemptId={attempt.id}
+          currentSet={set}
+          currentAttempt={attempt}
+        />
+      )}
 
       <div className="mt-6 flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
         <div>
@@ -204,6 +225,18 @@ export function ResultPage() {
               key={question.id}
               question={question}
               given={attempt.answers[question.id]}
+              onReportIssue={
+                isAiPractice
+                  ? () =>
+                      reportQuestionIssue({
+                        setId: set.id,
+                        setTitle: set.title,
+                        questionId: question.id,
+                        questionIndex: question.index,
+                        stem: question.stem,
+                      })
+                  : undefined
+              }
             />
           ))}
           {detachedWrong.map((wrong) => (
@@ -211,6 +244,18 @@ export function ResultPage() {
               key={wrong.questionId}
               question={questionFromWrong(wrong)}
               given={attempt.answers[wrong.questionId]}
+              onReportIssue={
+                isAiPractice
+                  ? () =>
+                      reportQuestionIssue({
+                        setId: set.id,
+                        setTitle: set.title,
+                        questionId: wrong.questionId,
+                        questionIndex: wrong.index,
+                        stem: wrong.stem,
+                      })
+                  : undefined
+              }
             />
           ))}
         </div>

@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom'
-import { ArrowRight, Clock3, ListChecks } from 'lucide-react'
+import { ArrowRight, Clock3, ListChecks, Sparkles } from 'lucide-react'
 import type { QuestionSet } from '../../types'
 import { difficultyMeta, subjectStyles } from '../../lib/subjectStyle'
 import { Badge } from '../ui/Badge'
@@ -22,6 +22,12 @@ export function SetCard({ set, tone }: SetCardProps) {
       <div className="flex flex-wrap items-center gap-2">
         <Badge tone={set.subject === 'listening' ? 'blue' : 'emerald'}>{set.typeLabel}</Badge>
         <Badge tone={difficulty.tone}>{difficulty.label}</Badge>
+        {set.source === 'ai_practice' && (
+          <Badge tone="violet">
+            <Sparkles size={12} />
+            AI 生成，答案仅供参考
+          </Badge>
+        )}
       </div>
 
       <h3 className="mt-3 text-[17px] font-semibold leading-snug text-ink">{set.title}</h3>

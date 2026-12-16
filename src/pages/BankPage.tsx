@@ -9,6 +9,7 @@ import type {
   SubjectId,
   WritingTaskPrompt,
 } from '../types'
+import { useAuth } from '../context/AuthContext'
 import { subjectMap } from '../data/subjects'
 import { fetchListeningSets } from '../data/listening'
 import { fetchReadingSets } from '../data/reading'
@@ -20,6 +21,7 @@ import { formatDuration } from '../lib/format'
 import { PageHeader } from '../components/layout/PageHeader'
 import { FilterBar } from '../components/bank/FilterBar'
 import { SetCard } from '../components/bank/SetCard'
+import { WeakPracticePanel } from '../components/bank/WeakPracticePanel'
 import { Badge } from '../components/ui/Badge'
 import { Card } from '../components/ui/Card'
 import { EmptyState } from '../components/ui/EmptyState'
@@ -47,6 +49,7 @@ const taskLabels = { task1: 'Task 1', task2: 'Task 2' } as const
 
 export function BankPage() {
   const { subject: subjectParam } = useParams()
+  const { user, loading: authLoading } = useAuth()
   const subjectId = subjectIds.includes(subjectParam as SubjectId) ? (subjectParam as SubjectId) : null
   const [difficulty, setDifficulty] = useState<Difficulty | 'all'>('all')
   const [type, setType] = useState<QuestionType | 'all'>('all')
@@ -178,6 +181,13 @@ export function BankPage() {
           </Badge>
         </div>
       </div>
+
+      {subjectId === 'reading' && !authLoading && user && (
+        <WeakPracticePanel
+          userId={user.id}
+          onCreated={() => setReloadKey((key) => key + 1)}
+        />
+      )}
 
       {loading && (
         <div className="flex flex-col items-center justify-center rounded-2xl border border-line bg-white px-6 py-16 text-center">
